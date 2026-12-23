@@ -8,6 +8,7 @@ import type {
   GalleryRecord,
   NewsRecord,
   ProgramRecord,
+  PublishState,
   StructureNodeRecord,
 } from "@/lib/admin/types";
 
@@ -31,8 +32,10 @@ export interface PublicContentPayload {
     news: AdminDocument;
     gallery: AdminDocument;
     members: AdminDocument;
+    recruitment?: AdminDocument;
     settings: AdminDocument;
   };
+  documentStatus?: Partial<Record<string, PublishState>>;
   programs: ProgramRecord[];
   creations: CreationRecord[];
   featuredCreations: { featured: CreationRecord | null; supporting: CreationRecord[] };

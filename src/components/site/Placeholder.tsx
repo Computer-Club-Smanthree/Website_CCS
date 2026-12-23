@@ -4,13 +4,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /** Marks anything that is not official CCS content yet. */
-export function TempBadge({
-  children,
-  className,
-}: {
-  children?: ReactNode;
-  className?: string;
-}) {
+export function TempBadge({ children, className }: { children?: ReactNode; className?: string }) {
   return (
     <span
       className={cn(

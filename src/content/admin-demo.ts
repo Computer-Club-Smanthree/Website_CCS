@@ -243,4 +243,6 @@ export const DEMO_DOCUMENTS: Record<DocumentKey, AdminDocument> = {
     address: "",
     footerNote: "",
   },
+  // Konten editorial halaman Rekrutmen: dimulai kosong, diisi melalui Content Editor.
+  recruitment: {},
 };

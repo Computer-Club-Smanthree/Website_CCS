@@ -162,7 +162,8 @@ export type PageDocumentKey =
   | "page-news"
   | "page-gallery"
   | "page-members"
-  | "settings";
+  | "settings"
+  | "recruitment";
 
 export type DocumentKey = PageDocumentKey;
 
@@ -178,6 +179,7 @@ export const PAGE_DOCUMENT_KEYS: readonly PageDocumentKey[] = [
   "page-gallery",
   "page-members",
   "settings",
+  "recruitment",
 ];
 
 /** Envelope returned by admin document endpoints. */

@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { DocumentEditor } from "@/components/admin/DocumentEditor";
+import { RecruitmentContentEditor } from "@/components/admin/RecruitmentContentEditor";
 import { Notice, PageHeader } from "@/components/admin/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PAGE_EDITORS } from "@/lib/admin/page-fields";
+import { RECRUITMENT_DOC_KEY } from "@/lib/recruitment-cms";
 import { adminHead } from "@/lib/admin/route-helpers";
 import type { DocumentKey } from "@/lib/admin/types";
 
@@ -30,7 +32,7 @@ function PageContentAdmin() {
     <>
       <PageHeader
         title="Konten Halaman"
-        description="Sepuluh halaman publik yang salinannya dapat dikelola di sini. Halaman Rekrutmen sengaja tidak termasuk."
+        description="Kelola teks halaman publik CCS, termasuk konten editorial halaman Rekrutmen. Data kiriman pendaftar tetap terpisah di menu Rekrutmen."
       />
       <Notice>
         Setiap halaman disimpan sebagai draf lalu diterbitkan terpisah. Konten yang belum
@@ -43,6 +45,7 @@ function PageContentAdmin() {
               {p.label}
             </TabsTrigger>
           ))}
+          <TabsTrigger value={RECRUITMENT_DOC_KEY}>Rekrutmen</TabsTrigger>
         </TabsList>
         {PAGES.map((p) => {
           const config = PAGE_EDITORS[p.key];
@@ -60,6 +63,18 @@ function PageContentAdmin() {
             </TabsContent>
           );
         })}
+        <TabsContent value={RECRUITMENT_DOC_KEY} className="space-y-4">
+          <div>
+            <h2 className="font-display text-lg font-semibold">Rekrutmen</h2>
+            <p className="text-sm text-muted-foreground">
+              Kelola konten editorial halaman publik /recruitment. Data kiriman pendaftar tetap
+              dikelola terpisah di menu Rekrutmen, status aktif/nonaktif mengikuti feature flag
+              sistem (CCS_RECRUITMENT_ENABLED), dan nomor WhatsApp Admin Pendaftaran tetap diatur
+              melalui Pengaturan Situs.
+            </p>
+          </div>
+          <RecruitmentContentEditor />
+        </TabsContent>
       </Tabs>
     </>
   );

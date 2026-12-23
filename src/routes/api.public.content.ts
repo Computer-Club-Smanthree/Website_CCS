@@ -10,6 +10,7 @@ import {
   listPublicMedia,
   listPublishedStructure,
 } from "@/server/cms";
+import type { DocumentKey } from "@/lib/admin/types";
 import { getDb } from "@/server/db";
 import { getEnv } from "@/server/env";
 
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/api/public/content")({
 
         // Page documents: only published content. Draft documents return {}.
         const homeDoc = getPublishedDocument(db, "page-home");
-        const pageDocKeys = [
+        const pageDocKeys: DocumentKey[] = [
           "about",
           "page-divisions",
           "division-coding",
@@ -42,8 +43,11 @@ export const Route = createFileRoute("/api/public/content")({
           "page-gallery",
           "page-members",
           "settings",
-        ] as const;
+        ];
         const pages = Object.fromEntries(pageDocKeys.map((k) => [k, getPublishedDocument(db, k)]));
+
+        // Recruitment page document: only the published snapshot leaves this endpoint.
+        const recruitmentDoc = getPublishedDocument(db, "recruitment");
 
         // Only approved media linked to published gallery/news content leaves this endpoint.
         const media = listPublicMedia(db).map((m) => ({
@@ -55,7 +59,7 @@ export const Route = createFileRoute("/api/public/content")({
         }));
 
         const draftStatus = Object.fromEntries(
-          (["page-home", ...pageDocKeys] as const).map((k) => [
+          (["page-home", ...pageDocKeys, "recruitment"] as const).map((k) => [
             k,
             getDocumentEnvelope(db, k).status,
           ]),
@@ -73,6 +77,7 @@ export const Route = createFileRoute("/api/public/content")({
             news: pages["page-news"],
             gallery: pages["page-gallery"],
             members: pages["page-members"],
+            recruitment: recruitmentDoc,
             settings: pages.settings,
           },
           documentStatus: draftStatus,

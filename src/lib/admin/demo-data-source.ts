@@ -54,6 +54,7 @@ const DOCUMENT_LABELS: Record<DocumentKey, string> = {
   "page-gallery": "Galeri",
   "page-members": "Struktur Organisasi",
   settings: "Pengaturan Situs",
+  recruitment: "Rekrutmen",
 };
 
 const nameOf = (r: BaseRecord): string => {

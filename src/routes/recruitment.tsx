@@ -25,8 +25,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DIVISIONS, DIVISION_LIST } from "@/content/divisions";
-import { JOIN_BENEFITS } from "@/content/site";
-import { usePublicContent } from "@/hooks/use-public-content";
+import { docText, usePageMetadata, usePublicContent } from "@/hooks/use-public-content";
+import {
+  DEFAULT_RECRUITMENT_BENEFITS,
+  DEFAULT_RECRUITMENT_FAQ,
+  DEFAULT_RECRUITMENT_TEXT,
+  getPublishedRecruitmentDoc,
+  parseBenefits,
+  parseFaq,
+  parseSteps,
+} from "@/lib/recruitment-cms";
 import { normalizeIndonesianPhone } from "@/lib/phone";
 import { MEMBERSHIP_DIVISIONS, focusFromChoice, type FocusPreference } from "@/lib/recruitment";
 import { pageHead } from "@/lib/seo";
@@ -43,24 +51,6 @@ export const Route = createFileRoute("/recruitment")({
 });
 
 const BENEFIT_ICONS = [Rocket, Layers, Users, Sparkles];
-
-const FAQ: { q: string; a?: string }[] = [
-  { q: "Kapan pendaftaran dibuka?", a: "Pendaftaran CCS selalu terbuka." },
-  {
-    q: "Apakah saya harus memilih satu divisi?",
-    a: "Tidak. Di CCS, setiap anggota belajar dan berkarya di Coding Division dan Graphic Design Division. Pertanyaan minat di formulir hanya membantu kami memahami bidang yang paling ingin kamu dalami.",
-  },
-  {
-    q: "Kamu lebih cocok yang mana? Apakah itu menentukan?",
-    a: "Pertanyaan itu hanya tentang minat utama. Jawabanmu tidak membatasi keanggotaan atau kegiatanmu di CCS.",
-  },
-  {
-    q: "Apakah hasil kuis minat menentukan divisi saya?",
-    a: "Tidak. Kuis hanya membantu mengenali minat. Kamu tetap bisa mengubah atau mengosongkan pilihan minat di formulir.",
-  },
-  { q: "Apa saja syarat untuk mendaftar?" },
-  { q: "Apa yang terjadi setelah saya mengirim formulir?" },
-];
 
 const FOCUS_OPTIONS: readonly {
   value: FocusPreference | "";
@@ -105,8 +95,22 @@ function RecruitmentPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<Submission | null>(null);
   const { data: publicContent } = usePublicContent();
+  const recruitmentDoc = getPublishedRecruitmentDoc(publicContent);
+  const t = (key: keyof typeof DEFAULT_RECRUITMENT_TEXT) =>
+    docText(recruitmentDoc, key, DEFAULT_RECRUITMENT_TEXT[key]);
+  const benefits = parseBenefits(recruitmentDoc?.["benefits.items"], DEFAULT_RECRUITMENT_BENEFITS);
+  const steps = parseSteps(recruitmentDoc?.["process.steps"]);
+  const faqItems = parseFaq(recruitmentDoc?.["faq.items"], DEFAULT_RECRUITMENT_FAQ);
+  const introText = docText(recruitmentDoc, "intro.text", DEFAULT_RECRUITMENT_TEXT["intro.text"]);
+  const requirementsCustom = docText(recruitmentDoc, "requirements.pendingText", "").trim();
   const recruitmentEnabled = publicContent?.recruitment.enabled ?? false;
   const confirmRef = useRef<HTMLHeadingElement>(null);
+
+  usePageMetadata(
+    recruitmentDoc,
+    DEFAULT_RECRUITMENT_TEXT["seo.title"],
+    DEFAULT_RECRUITMENT_TEXT["seo.description"],
+  );
 
   // A new join path (e.g. another Join button) re-applies its focus prefill.
   useEffect(() => {
@@ -213,24 +217,34 @@ function RecruitmentPage() {
   return (
     <>
       <PageHero
-        eyebrow="Rekrutmen · Always Open"
-        title="Gabung CCS kapan saja"
-        description="Pendaftaran selalu terbuka untuk siswa SMAN 3 Kotabumi. Di CCS, kamu belajar dan berkarya di Coding Division serta Graphic Design Division."
+        eyebrow={t("hero.eyebrow")}
+        title={t("hero.title")}
+        description={t("hero.description")}
       >
         <Button asChild size="lg" variant="gold">
           <a href="#formulir">
-            Isi formulir <ArrowRight aria-hidden="true" />
+            {t("hero.ctaLabel")} <ArrowRight aria-hidden="true" />
           </a>
         </Button>
       </PageHero>
 
-      <Section id="alasan">
-        <SectionHeading eyebrow="Why Join CCS" title="Kenapa bergabung?" />
+      {introText.trim() ? (
+        <Section id="pengantar">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="text-base leading-relaxed text-muted-foreground sm:text-lg">
+              {introText}
+            </p>
+          </div>
+        </Section>
+      ) : null}
+
+      <Section id="alasan" tone={introText.trim() ? "muted" : "default"}>
+        <SectionHeading eyebrow={t("benefits.eyebrow")} title={t("benefits.heading")} />
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {JOIN_BENEFITS.map((b, i) => {
-            const Icon = BENEFIT_ICONS[i] ?? Sparkles;
+          {benefits.map((b, i) => {
+            const Icon = BENEFIT_ICONS[i % BENEFIT_ICONS.length] ?? Sparkles;
             return (
-              <li key={b.title} className="rounded-2xl border border-border bg-card p-6">
+              <li key={b.id} className="rounded-2xl border border-border bg-card p-6">
                 <span className="flex size-12 items-center justify-center rounded-xl bg-secondary text-primary">
                   <Icon className="size-6" aria-hidden="true" />
                 </span>
@@ -244,9 +258,9 @@ function RecruitmentPage() {
 
       <Section id="dua-divisi" tone="muted">
         <SectionHeading
-          eyebrow="Dua divisi, satu komunitas"
-          title="Belajar di dua bidang utama"
-          description="Setiap anggota CCS menjelajahi Coding dan Graphic Design. Kamu tidak perlu memilih salah satu untuk bergabung."
+          eyebrow={t("membership.eyebrow")}
+          title={t("membership.heading")}
+          description={t("membership.description")}
         />
         <div className="grid gap-5 md:grid-cols-2">
           {DIVISION_LIST.map((d) => (
@@ -260,20 +274,48 @@ function RecruitmentPage() {
 
       <Section id="syarat">
         <div className="grid gap-10 lg:grid-cols-[1fr_1.3fr]">
-          <SectionHeading eyebrow="Requirements & Eligibility" title="Syarat dan ketentuan" />
-          <PendingText>
-            Syarat dan ketentuan pendaftaran resmi belum ditetapkan oleh CCS. Bagian ini akan diisi
-            setelah dikonfirmasi.
-          </PendingText>
+          <SectionHeading eyebrow={t("requirements.eyebrow")} title={t("requirements.heading")} />
+          {requirementsCustom ? (
+            <p className="whitespace-pre-wrap text-base leading-relaxed text-muted-foreground">
+              {requirementsCustom}
+            </p>
+          ) : (
+            <PendingText>{DEFAULT_RECRUITMENT_TEXT["requirements.pendingText"]}</PendingText>
+          )}
         </div>
       </Section>
+
+      {steps.length > 0 ? (
+        <Section id="tahapan">
+          <SectionHeading
+            eyebrow={t("process.eyebrow")}
+            title={t("process.heading")}
+            description={t("process.description") || undefined}
+          />
+          <ol className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {steps.map((step, idx) => (
+              <li key={step.id} className="rounded-2xl border border-border bg-card p-6">
+                <span className="font-mono text-xs font-semibold uppercase tracking-wider text-primary">
+                  Langkah {idx + 1}
+                </span>
+                <h3 className="mt-2 text-lg font-semibold">{step.title}</h3>
+                {step.description ? (
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                    {step.description}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </Section>
+      ) : null}
 
       <Section id="formulir" tone="muted" className="scroll-mt-28">
         <div className="mx-auto max-w-2xl">
           <SectionHeading
-            eyebrow="Registration Form"
-            title="Formulir pendaftaran"
-            description="Isi data di bawah. Pertanyaan minat bersifat pilihan dan tidak membatasi keanggotaanmu."
+            eyebrow={t("form.eyebrow")}
+            title={t("form.heading")}
+            description={t("form.description")}
           />
           {!recruitmentEnabled ? (
             <div className="mb-6 rounded-xl border border-border bg-secondary/60 px-4 py-3 text-sm text-muted-foreground">
@@ -293,12 +335,12 @@ function RecruitmentPage() {
                   tabIndex={-1}
                   className="mt-3 text-2xl font-bold outline-hidden"
                 >
-                  {recruitmentEnabled ? "Pendaftaran terkirim" : "Formulir terisi lengkap"}
+                  {recruitmentEnabled ? t("confirmation.title") : t("confirmation.previewTitle")}
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                   {recruitmentEnabled
-                    ? "Data pendaftaranmu sudah tercatat. Pengurus CCS akan menghubungi lewat kontak yang tersedia."
-                    : "Ini pratinjau halaman konfirmasi. Belum ada pendaftaran yang benar-benar tercatat — tidak ada data yang dikirim atau disimpan."}
+                    ? t("confirmation.description")
+                    : t("confirmation.previewDescription")}
                 </p>
                 <dl className="mt-5 divide-y divide-border rounded-xl border border-border text-sm">
                   <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 px-4 py-2.5">
@@ -330,21 +372,21 @@ function RecruitmentPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <MessageCircle className="size-6 text-primary" aria-hidden="true" />
                 </div>
-                <h3 className="mt-3 text-xl font-bold">Langkah berikutnya: konfirmasi WhatsApp</h3>
+                <h3 className="mt-3 text-xl font-bold">{t("confirmation.whatsappHeading")}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                   {whatsappUrl
-                    ? "Jika WhatsApp tidak terbuka otomatis, tekan tombol di bawah untuk membuka chat Admin Pendaftaran CCS. Kamu tetap harus menekan tombol Kirim di WhatsApp agar konfirmasi terkirim."
-                    : "Tautan WhatsApp Admin Pendaftaran belum tersedia saat ini. Kamu tetap dapat menghubungi pengurus CCS secara langsung."}
+                    ? t("confirmation.whatsappDescription")
+                    : t("confirmation.whatsappMissingDescription")}
                 </p>
                 {whatsappUrl ? (
                   <Button asChild className="mt-5" size="lg">
                     <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
-                      <MessageCircle aria-hidden="true" /> Konfirmasi via WhatsApp
+                      <MessageCircle aria-hidden="true" /> {t("confirmation.whatsappButtonLabel")}
                     </a>
                   </Button>
                 ) : (
                   <Button className="mt-5" size="lg" disabled>
-                    <MessageCircle aria-hidden="true" /> Konfirmasi via WhatsApp
+                    <MessageCircle aria-hidden="true" /> {t("confirmation.whatsappButtonLabel")}
                   </Button>
                 )}
               </div>
@@ -362,7 +404,7 @@ function RecruitmentPage() {
             >
               <div className="space-y-2">
                 <Label htmlFor="nama">
-                  Nama lengkap <span className="text-destructive">*</span>
+                  {t("form.nameLabel")} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="nama"
@@ -386,7 +428,7 @@ function RecruitmentPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="kelas">Kelas</Label>
+                <Label htmlFor="kelas">{t("form.kelasLabel")}</Label>
                 <Input
                   id="kelas"
                   value={kelas}
@@ -398,7 +440,7 @@ function RecruitmentPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="telepon">
-                  Nomor HP/WhatsApp aktif <span className="text-destructive">*</span>
+                  {t("form.phoneLabel")} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="telepon"
@@ -409,7 +451,7 @@ function RecruitmentPage() {
                       setErrors(({ phone: _phone, ...rest }) => rest);
                   }}
                   maxLength={20}
-                  placeholder="08xxxxxxxxxx"
+                  placeholder={t("form.phonePlaceholder")}
                   inputMode="tel"
                   autoComplete="tel"
                   disabled={submitting}
@@ -417,7 +459,7 @@ function RecruitmentPage() {
                   aria-describedby={errors.phone ? "telepon-hint telepon-error" : "telepon-hint"}
                 />
                 <p id="telepon-hint" className="text-xs text-muted-foreground">
-                  Gunakan format nomor Indonesia aktif, contoh: 08xxxxxxxxxx.
+                  {t("form.phoneHint")}
                 </p>
                 {errors.phone ? (
                   <p
@@ -431,17 +473,14 @@ function RecruitmentPage() {
               </div>
 
               <div className="rounded-xl border border-border bg-secondary/60 p-4 text-sm">
-                <p className="font-medium">Keanggotaan CCS</p>
-                <p className="mt-1 text-muted-foreground">
-                  Setiap anggota terdaftar di {DIVISION_LIST.map((d) => d.name).join(" dan ")}. Kamu
-                  tidak perlu memilih salah satu.
-                </p>
+                <p className="font-medium">{t("membership.cardTitle")}</p>
+                <p className="mt-1 text-muted-foreground">{t("membership.cardDescription")}</p>
               </div>
 
               <fieldset aria-describedby="fokus-hint">
-                <legend className="text-sm font-medium">Kamu lebih cocok yang mana?</legend>
+                <legend className="text-sm font-medium">{t("form.focusLegend")}</legend>
                 <p id="fokus-hint" className="mt-1 text-sm text-muted-foreground">
-                  Pilihan minat belajar. Boleh dilewati dan tidak memengaruhi keanggotaanmu.
+                  {t("form.focusHint")}
                 </p>
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
                   {FOCUS_OPTIONS.map((o) => {
@@ -477,7 +516,7 @@ function RecruitmentPage() {
               </fieldset>
 
               <div className="space-y-2">
-                <Label htmlFor="alasan-gabung">Alasan ingin bergabung</Label>
+                <Label htmlFor="alasan-gabung">{t("form.reasonLabel")}</Label>
                 <Textarea
                   id="alasan-gabung"
                   value={reason}
@@ -489,10 +528,9 @@ function RecruitmentPage() {
               </div>
 
               <div className="space-y-2 rounded-xl border border-border bg-secondary/60 p-4 text-sm">
-                <p className="font-medium">Persetujuan penggunaan data</p>
+                <p className="font-medium">{t("form.consentHeading")}</p>
                 <p id="persetujuan-info" className="text-muted-foreground">
-                  Data pendaftaran dan nomor kontakmu disimpan oleh pengurus CCS hanya untuk
-                  administrasi serta tindak lanjut pendaftaran.
+                  {t("form.consentNotice")}
                 </p>
                 <label htmlFor="persetujuan-data" className="flex cursor-pointer items-start gap-3">
                   <input
@@ -512,9 +550,7 @@ function RecruitmentPage() {
                     }
                   />
                   <span>
-                    Saya menyetujui penyimpanan dan penggunaan data serta nomor kontak saya untuk
-                    administrasi serta tindak lanjut pendaftaran CCS.{" "}
-                    <span className="text-destructive">*</span>
+                    {t("form.consentCheckboxLabel")} <span className="text-destructive">*</span>
                   </span>
                 </label>
                 {errors.consent ? (
@@ -529,7 +565,11 @@ function RecruitmentPage() {
               </div>
 
               <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={submitting}>
-                {submitting ? "Mengirim…" : recruitmentEnabled ? "Kirim pendaftaran" : "Kirim"}{" "}
+                {submitting
+                  ? "Mengirim…"
+                  : recruitmentEnabled
+                    ? t("form.submitLabel")
+                    : t("form.submitDisabledLabel")}{" "}
                 <ArrowRight aria-hidden="true" />
               </Button>
               {errors.submit ? (
@@ -547,20 +587,20 @@ function RecruitmentPage() {
 
       <Section id="faq">
         <div className="mx-auto max-w-2xl">
-          <SectionHeading eyebrow="FAQ" title="Pertanyaan yang sering muncul" />
+          <SectionHeading eyebrow={t("faq.eyebrow")} title={t("faq.heading")} />
           <Accordion
             type="single"
             collapsible
             className="rounded-2xl border border-border bg-card px-5"
           >
-            {FAQ.map((item, i) => (
-              <AccordionItem key={item.q} value={`faq-${i}`} className="last:border-b-0">
+            {faqItems.map((item) => (
+              <AccordionItem key={item.id} value={item.id} className="last:border-b-0">
                 <AccordionTrigger className="text-left text-base font-semibold">
-                  {item.q}
+                  {item.question}
                 </AccordionTrigger>
                 <AccordionContent>
-                  {item.a ? (
-                    <p className="leading-relaxed text-muted-foreground">{item.a}</p>
+                  {item.answer ? (
+                    <p className="leading-relaxed text-muted-foreground">{item.answer}</p>
                   ) : (
                     <PendingText>Jawaban resmi belum diberikan oleh CCS.</PendingText>
                   )}
