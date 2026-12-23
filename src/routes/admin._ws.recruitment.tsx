@@ -193,6 +193,18 @@ function RecruitmentPage() {
                 </div>
                 <div>
                   <dt className="text-xs font-semibold uppercase text-muted-foreground">
+                    Nomor HP/WhatsApp
+                  </dt>
+                  <dd>{selected.phone || "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold uppercase text-muted-foreground">
+                    Persetujuan data
+                  </dt>
+                  <dd>{selected.consentAt ? formatDateTime(selected.consentAt) : "—"}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold uppercase text-muted-foreground">
                     Keanggotaan
                   </dt>
                   <dd>{selected.divisions.map((d) => labelOf(DIVISION_OPTIONS, d)).join(" + ")}</dd>

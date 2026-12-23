@@ -576,6 +576,12 @@ export const PAGE_EDITORS: Partial<Record<DocumentKey, PageEditorConfig>> = {
         hint: "Biarkan kosong sampai CCS memberikannya.",
       },
       { key: "whatsapp", label: "Nomor WhatsApp resmi", group: "Kontak & lokasi" },
+      {
+        key: "recruitmentWhatsapp",
+        label: "Nomor WhatsApp Admin Pendaftaran",
+        group: "Kontak & Pendaftaran",
+        hint: "Format Indonesia, contoh 08xxxxxxxxxx atau 62xxxxxxxxxx. Terpisah dari nomor WhatsApp umum.",
+      },
       { key: "address", label: "Alamat / lokasi", group: "Kontak & lokasi", multiline: true },
       { key: "footerNote", label: "Catatan footer", group: "Footer", multiline: true },
     ],

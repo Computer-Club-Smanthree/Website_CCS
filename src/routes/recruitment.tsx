@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DIVISIONS, DIVISION_LIST } from "@/content/divisions";
 import { JOIN_BENEFITS } from "@/content/site";
 import { usePublicContent } from "@/hooks/use-public-content";
+import { normalizeIndonesianPhone } from "@/lib/phone";
 import { MEMBERSHIP_DIVISIONS, focusFromChoice, type FocusPreference } from "@/lib/recruitment";
 import { pageHead } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -91,8 +92,16 @@ function RecruitmentPage() {
   const [focus, setFocus] = useState<FocusPreference | "">(() => prefill ?? "");
   const [name, setName] = useState("");
   const [kelas, setKelas] = useState("");
+  const [phone, setPhone] = useState("");
   const [reason, setReason] = useState("");
-  const [errors, setErrors] = useState<{ name?: string; submit?: string }>({});
+  const [consent, setConsent] = useState(false);
+  const [errors, setErrors] = useState<{
+    name?: string;
+    phone?: string;
+    consent?: string;
+    submit?: string;
+  }>({});
+  const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<Submission | null>(null);
   const { data: publicContent } = usePublicContent();
@@ -110,8 +119,13 @@ function RecruitmentPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const next: typeof errors = {};
     if (!name.trim()) next.name = "Isi nama lengkapmu.";
+    if (!phone.trim()) next.phone = "Isi nomor HP/WhatsApp aktifmu.";
+    else if (!normalizeIndonesianPhone(phone))
+      next.phone = "Nomor tidak valid. Gunakan format nomor Indonesia, contoh 08xxxxxxxxxx.";
+    if (!consent) next.consent = "Persetujuan penggunaan data wajib dicentang.";
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
@@ -126,9 +140,11 @@ function RecruitmentPage() {
     const payload = {
       name: name.trim(),
       kelas: kelas.trim(),
+      phone: phone.trim(),
       divisions: [...MEMBERSHIP_DIVISIONS],
       focusPreference: focus === "" ? null : focus,
       reason: reason.trim(),
+      consent: true,
     };
 
     setSubmitting(true);
@@ -138,18 +154,45 @@ function RecruitmentPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as { error?: string };
+      let data: {
+        error?: string;
+        whatsappUrl?: string;
+        whatsappLink?: string;
+        whatsapp?: string;
+      } = {};
+      try {
+        data = (await res.json()) as typeof data;
+      } catch {
+        data = {};
+      }
       if (!res.ok) {
-        setErrors({ submit: data.error || "Gagal mengirim pendaftaran." });
+        setErrors({
+          submit:
+            data.error ||
+            "Pendaftaran belum dapat diproses saat ini. Periksa kembali isian atau coba beberapa saat lagi.",
+        });
         return;
       }
+      const rawLink = data.whatsappUrl || data.whatsappLink || data.whatsapp || null;
+      const link = rawLink && rawLink.startsWith("https://") ? rawLink : null;
+      setWhatsappUrl(link);
       setSubmitted({
         name: payload.name,
         kelas: payload.kelas,
         focusPreference: payload.focusPreference,
       });
+      if (link) {
+        try {
+          window.open(link, "_blank", "noopener,noreferrer");
+        } catch {
+          // Fall back to the manual button below.
+        }
+      }
     } catch {
-      setErrors({ submit: "Terjadi kesalahan jaringan. Coba lagi." });
+      setErrors({
+        submit:
+          "Terjadi gangguan koneksi saat mengirim formulir. Pastikan jaringan stabil sebelum mencoba kembali.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -157,9 +200,12 @@ function RecruitmentPage() {
 
   const reset = () => {
     setSubmitted(null);
+    setWhatsappUrl(null);
     setName("");
     setKelas("");
+    setPhone("");
     setReason("");
+    setConsent(false);
     setErrors({});
     setFocus(prefill ?? "");
   };
@@ -286,12 +332,21 @@ function RecruitmentPage() {
                 </div>
                 <h3 className="mt-3 text-xl font-bold">Langkah berikutnya: konfirmasi WhatsApp</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                  Nantinya pendaftar akan diarahkan untuk konfirmasi lewat WhatsApp. Nomor resmi CCS
-                  dan alurnya belum ditetapkan, jadi tombol ini belum berfungsi.
+                  {whatsappUrl
+                    ? "Jika WhatsApp tidak terbuka otomatis, tekan tombol di bawah untuk membuka chat Admin Pendaftaran CCS. Kamu tetap harus menekan tombol Kirim di WhatsApp agar konfirmasi terkirim."
+                    : "Tautan WhatsApp Admin Pendaftaran belum tersedia saat ini. Kamu tetap dapat menghubungi pengurus CCS secara langsung."}
                 </p>
-                <Button className="mt-5" size="lg" disabled>
-                  <MessageCircle aria-hidden="true" /> Konfirmasi via WhatsApp
-                </Button>
+                {whatsappUrl ? (
+                  <Button asChild className="mt-5" size="lg">
+                    <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
+                      <MessageCircle aria-hidden="true" /> Konfirmasi via WhatsApp
+                    </a>
+                  </Button>
+                ) : (
+                  <Button className="mt-5" size="lg" disabled>
+                    <MessageCircle aria-hidden="true" /> Konfirmasi via WhatsApp
+                  </Button>
+                )}
               </div>
 
               <Button variant="outline" size="lg" onClick={reset}>
@@ -302,6 +357,7 @@ function RecruitmentPage() {
             <form
               onSubmit={onSubmit}
               noValidate
+              aria-busy={submitting}
               className="space-y-6 rounded-3xl border border-border bg-card p-6 sm:p-8"
             >
               <div className="space-y-2">
@@ -311,9 +367,14 @@ function RecruitmentPage() {
                 <Input
                   id="nama"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (errors.name)
+                      setErrors(({ name: _name, ...rest }) => rest);
+                  }}
                   maxLength={100}
                   autoComplete="name"
+                  disabled={submitting}
                   aria-invalid={!!errors.name}
                   aria-describedby={errors.name ? "nama-error" : undefined}
                 />
@@ -331,7 +392,42 @@ function RecruitmentPage() {
                   value={kelas}
                   onChange={(e) => setKelas(e.target.value)}
                   maxLength={30}
+                  disabled={submitting}
                 />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="telepon">
+                  Nomor HP/WhatsApp aktif <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="telepon"
+                  value={phone}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    if (errors.phone)
+                      setErrors(({ phone: _phone, ...rest }) => rest);
+                  }}
+                  maxLength={20}
+                  placeholder="08xxxxxxxxxx"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  disabled={submitting}
+                  aria-invalid={!!errors.phone}
+                  aria-describedby={errors.phone ? "telepon-hint telepon-error" : "telepon-hint"}
+                />
+                <p id="telepon-hint" className="text-xs text-muted-foreground">
+                  Gunakan format nomor Indonesia aktif, contoh: 08xxxxxxxxxx.
+                </p>
+                {errors.phone ? (
+                  <p
+                    id="telepon-error"
+                    role="alert"
+                    className="text-sm font-medium text-destructive"
+                  >
+                    {errors.phone}
+                  </p>
+                ) : null}
               </div>
 
               <div className="rounded-xl border border-border bg-secondary/60 p-4 text-sm">
@@ -357,6 +453,7 @@ function RecruitmentPage() {
                           name="fokus"
                           value={o.value}
                           checked={on}
+                          disabled={submitting}
                           onChange={() => setFocus(o.value)}
                           className="peer sr-only"
                         />
@@ -387,22 +484,61 @@ function RecruitmentPage() {
                   onChange={(e) => setReason(e.target.value)}
                   maxLength={500}
                   rows={4}
+                  disabled={submitting}
                 />
               </div>
 
-              <PendingText label="Teks persetujuan belum ada">
-                Pernyataan privasi dan persetujuan penggunaan data akan ditambahkan setelah
-                disetujui.
-              </PendingText>
+              <div className="space-y-2 rounded-xl border border-border bg-secondary/60 p-4 text-sm">
+                <p className="font-medium">Persetujuan penggunaan data</p>
+                <p id="persetujuan-info" className="text-muted-foreground">
+                  Data pendaftaran dan nomor kontakmu disimpan oleh pengurus CCS hanya untuk
+                  administrasi serta tindak lanjut pendaftaran.
+                </p>
+                <label htmlFor="persetujuan-data" className="flex cursor-pointer items-start gap-3">
+                  <input
+                    id="persetujuan-data"
+                    type="checkbox"
+                    checked={consent}
+                    disabled={submitting}
+                    onChange={(e) => {
+                      setConsent(e.target.checked);
+                      if (errors.consent)
+                        setErrors(({ consent: _consent, ...rest }) => rest);
+                    }}
+                    className="mt-1 size-4 shrink-0 accent-primary"
+                    aria-invalid={!!errors.consent}
+                    aria-describedby={
+                      errors.consent ? "persetujuan-info persetujuan-error" : "persetujuan-info"
+                    }
+                  />
+                  <span>
+                    Saya menyetujui penyimpanan dan penggunaan data serta nomor kontak saya untuk
+                    administrasi serta tindak lanjut pendaftaran CCS.{" "}
+                    <span className="text-destructive">*</span>
+                  </span>
+                </label>
+                {errors.consent ? (
+                  <p
+                    id="persetujuan-error"
+                    role="alert"
+                    className="text-sm font-medium text-destructive"
+                  >
+                    {errors.consent}
+                  </p>
+                ) : null}
+              </div>
 
               <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={submitting}>
                 {submitting ? "Mengirim…" : recruitmentEnabled ? "Kirim pendaftaran" : "Kirim"}{" "}
                 <ArrowRight aria-hidden="true" />
               </Button>
               {errors.submit ? (
-                <p role="alert" className="text-sm font-medium text-destructive">
+                <div
+                  role="alert"
+                  className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive"
+                >
                   {errors.submit}
-                </p>
+                </div>
               ) : null}
             </form>
           )}

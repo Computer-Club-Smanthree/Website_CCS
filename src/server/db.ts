@@ -8,7 +8,7 @@ import { GALLERY_CATEGORIES, NEWS_CATEGORIES } from "@/content/placeholders";
 import { getEnv } from "./env";
 
 let dbInstance: DatabaseSync | null = null;
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 export function getDb(): DatabaseSync {
   if (dbInstance) return dbInstance;
@@ -180,10 +180,12 @@ function runMigrations(db: DatabaseSync) {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       kelas TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
       divisions TEXT NOT NULL DEFAULT '["coding","graphic-design"]',
       focus_preference TEXT,
       reason TEXT NOT NULL DEFAULT '',
       received_at TEXT NOT NULL,
+      consent_at TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'new',
       notes TEXT NOT NULL DEFAULT '[]',
       updated_at TEXT NOT NULL
@@ -217,6 +219,8 @@ function runMigrations(db: DatabaseSync) {
   ensureColumn(db, "gallery", "caption", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "gallery", "media_id", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "applicants", "focus_preference", "TEXT");
+  ensureColumn(db, "applicants", "phone", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "applicants", "consent_at", "TEXT NOT NULL DEFAULT ''");
 
   migrateCategoriesPrimaryKey(db);
   seedDefaultCategories(db);

@@ -25,11 +25,15 @@ export interface ApplicantNote {
 export interface Applicant extends BaseRecord {
   name: string;
   kelas: string;
+  /** Applicant phone/WhatsApp number, normalized to local form when possible. */
+  phone: string;
   /** Membership always contains both divisions. */
   divisions: DivisionId[];
   focusPreference: FocusPreference | null;
   reason: string;
   receivedAt: string;
+  /** ISO timestamp when the applicant gave data-use consent. */
+  consentAt: string;
   status: ApplicantStatus;
   notes: ApplicantNote[];
 }

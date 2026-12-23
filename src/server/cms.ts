@@ -60,10 +60,12 @@ export function listCollection<K extends CollectionKey>(
         updatedAt: String(r.updated_at),
         name: String(r.name),
         kelas: String(r.kelas),
+        phone: String(r.phone || ""),
         divisions: [...MEMBERSHIP_DIVISIONS],
         focusPreference: normalizeFocus(r.focus_preference),
         reason: String(r.reason),
         receivedAt: String(r.received_at),
+        consentAt: String(r.consent_at || ""),
         status: String(r.status) as ApplicantStatus,
         notes: parseJson<ApplicantNote[]>(String(r.notes), []),
       })) as AdminCollections[K][];
@@ -244,30 +246,35 @@ export function saveCollectionRecord<K extends CollectionKey>(
       const divisions = [...MEMBERSHIP_DIVISIONS];
       if (isNew) {
         db.prepare(
-          `INSERT INTO applicants (id, name, kelas, divisions, focus_preference, reason, received_at, status, notes, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO applicants (id, name, kelas, phone, divisions, focus_preference, reason, received_at, consent_at, status, notes, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           id,
           r.name.trim(),
           r.kelas.trim(),
+          (r.phone || "").trim(),
           JSON.stringify(divisions),
           focusPreference,
           r.reason.trim(),
           r.receivedAt || now,
+          r.consentAt || "",
           r.status || "new",
           JSON.stringify(r.notes ?? []),
           now,
         );
       } else {
         db.prepare(
-          `UPDATE applicants SET name = ?, kelas = ?, divisions = ?, focus_preference = ?, reason = ?, status = ?, notes = ?, updated_at = ?
+          `UPDATE applicants SET name = ?, kelas = ?, phone = ?, divisions = ?, focus_preference = ?, reason = ?, received_at = ?, consent_at = ?, status = ?, notes = ?, updated_at = ?
            WHERE id = ?`,
         ).run(
           r.name.trim(),
           r.kelas.trim(),
+          (r.phone || "").trim(),
           JSON.stringify(divisions),
           focusPreference,
           r.reason.trim(),
+          r.receivedAt || now,
+          r.consentAt || "",
           r.status,
           JSON.stringify(r.notes ?? []),
           now,
@@ -287,6 +294,8 @@ export function saveCollectionRecord<K extends CollectionKey>(
         id,
         divisions,
         focusPreference,
+        phone: (r.phone || "").trim(),
+        consentAt: r.consentAt || "",
         demo: false,
         updatedAt: now,
       } as AdminCollections[K];
