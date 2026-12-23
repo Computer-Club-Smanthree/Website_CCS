@@ -1,0 +1,278 @@
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import { ACTIVITY_CATEGORIES } from "@/content/site";
+import { GALLERY_CATEGORIES, NEWS_CATEGORIES } from "@/content/placeholders";
+
+import { getEnv } from "./env";
+
+let dbInstance: DatabaseSync | null = null;
+const SCHEMA_VERSION = 1;
+
+export function getDb(): DatabaseSync {
+  if (dbInstance) return dbInstance;
+  const { dbPath } = getEnv();
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new DatabaseSync(dbPath);
+  db.exec("PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA foreign_keys = ON;");
+  db.exec("PRAGMA busy_timeout = 5000;");
+  db.exec("PRAGMA synchronous = NORMAL;");
+  runMigrations(db);
+  dbInstance = db;
+  return db;
+}
+
+/** Adds a column only when it is missing (safe migration for existing databases). */
+function ensureColumn(db: DatabaseSync, table: string, column: string, definition: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+function runMigrations(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      roles TEXT NOT NULL DEFAULT '[]',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS documents (
+      key TEXT PRIMARY KEY,
+      data TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+      published_data TEXT,
+      published_at TEXT,
+      published_by TEXT,
+      updated_at TEXT NOT NULL,
+      updated_by TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS categories (
+      id TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('program', 'news', 'gallery')),
+      label TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (id, kind)
+    );
+
+    CREATE TABLE IF NOT EXISTS programs (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT '',
+      date TEXT NOT NULL DEFAULT '',
+      activity_status TEXT NOT NULL DEFAULT 'planned',
+      divisions TEXT NOT NULL DEFAULT '[]',
+      description TEXT NOT NULL DEFAULT '',
+      media TEXT NOT NULL DEFAULT '',
+      publish TEXT NOT NULL DEFAULT 'draft' CHECK (publish IN ('draft', 'published', 'archived')),
+      updated_at TEXT NOT NULL,
+      published_at TEXT,
+      updated_by TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS creations (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      division TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      media TEXT NOT NULL DEFAULT '',
+      completed INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT NOT NULL DEFAULT '',
+      featured INTEGER NOT NULL DEFAULT 0,
+      publish TEXT NOT NULL DEFAULT 'draft' CHECK (publish IN ('draft', 'published', 'archived')),
+      updated_at TEXT NOT NULL,
+      published_at TEXT,
+      updated_by TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS news (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '',
+      body TEXT NOT NULL DEFAULT '',
+      published_date TEXT NOT NULL DEFAULT '',
+      author TEXT NOT NULL DEFAULT '',
+      cover_media_id TEXT NOT NULL DEFAULT '',
+      publish TEXT NOT NULL DEFAULT 'draft' CHECK (publish IN ('draft', 'published', 'archived')),
+      updated_at TEXT NOT NULL,
+      published_at TEXT,
+      updated_by TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS gallery (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      caption TEXT NOT NULL DEFAULT '',
+      kind TEXT NOT NULL DEFAULT 'photo' CHECK (kind IN ('photo', 'video')),
+      category TEXT NOT NULL DEFAULT '',
+      alt_text TEXT NOT NULL DEFAULT '',
+      media_id TEXT NOT NULL DEFAULT '',
+      permission_confirmed INTEGER NOT NULL DEFAULT 0,
+      publish TEXT NOT NULL DEFAULT 'draft' CHECK (publish IN ('draft', 'published', 'archived')),
+      updated_at TEXT NOT NULL,
+      published_at TEXT,
+      updated_by TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS structure_nodes (
+      id TEXT PRIMARY KEY,
+      position TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '',
+      unit TEXT NOT NULL DEFAULT '',
+      division TEXT NOT NULL DEFAULT '',
+      period TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      parent_id TEXT NOT NULL DEFAULT '',
+      permission_confirmed INTEGER NOT NULL DEFAULT 0,
+      publish TEXT NOT NULL DEFAULT 'draft' CHECK (publish IN ('draft', 'published', 'archived')),
+      updated_at TEXT NOT NULL,
+      published_at TEXT,
+      updated_by TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS members (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT '',
+      period TEXT NOT NULL DEFAULT '',
+      group_type TEXT NOT NULL DEFAULT 'member' CHECK (group_type IN ('leadership', 'member', 'division-team')),
+      division TEXT NOT NULL DEFAULT '',
+      permission_confirmed INTEGER NOT NULL DEFAULT 0,
+      publish TEXT NOT NULL DEFAULT 'draft' CHECK (publish IN ('draft', 'published')),
+      updated_at TEXT NOT NULL,
+      published_at TEXT,
+      updated_by TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS media (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'image' CHECK (kind IN ('image', 'video', 'ccs-logo', 'tool-logo')),
+      alt_text TEXT NOT NULL DEFAULT '',
+      approved INTEGER NOT NULL DEFAULT 0,
+      filename TEXT NOT NULL DEFAULT '',
+      mime_type TEXT NOT NULL DEFAULT '',
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      storage_path TEXT NOT NULL DEFAULT '',
+      uploaded_by TEXT,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS applicants (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      kelas TEXT NOT NULL DEFAULT '',
+      divisions TEXT NOT NULL DEFAULT '["coding","graphic-design"]',
+      focus_preference TEXT,
+      reason TEXT NOT NULL DEFAULT '',
+      received_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'new',
+      notes TEXT NOT NULL DEFAULT '[]',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id TEXT PRIMARY KEY,
+      actor_id TEXT,
+      actor_email TEXT,
+      action TEXT NOT NULL,
+      target_type TEXT NOT NULL,
+      target_id TEXT,
+      summary TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      applied_at TEXT NOT NULL
+    );
+  `);
+
+  // Incremental columns for databases created by earlier versions.
+  ensureColumn(db, "documents", "status", "TEXT NOT NULL DEFAULT 'draft'");
+  ensureColumn(db, "documents", "published_data", "TEXT");
+  ensureColumn(db, "documents", "published_at", "TEXT");
+  ensureColumn(db, "documents", "published_by", "TEXT");
+  ensureColumn(db, "news", "published_date", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "news", "author", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "news", "cover_media_id", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "gallery", "caption", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "gallery", "media_id", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, "applicants", "focus_preference", "TEXT");
+
+  migrateCategoriesPrimaryKey(db);
+  seedDefaultCategories(db);
+  recordSchemaVersion(db);
+}
+
+/** Records the current idempotent schema level; safe to run on every startup. */
+function recordSchemaVersion(db: DatabaseSync) {
+  db.prepare(`INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)`).run(
+    SCHEMA_VERSION,
+    new Date().toISOString(),
+  );
+}
+
+/** Seeds provisional default categories on a fresh database so admin selects are usable. Idempotent: only fills a kind that has no categories. */
+function seedDefaultCategories(db: DatabaseSync) {
+  const now = new Date().toISOString();
+  const seeds: { kind: string; items: readonly { id: string; label: string }[] }[] = [
+    { kind: "program", items: ACTIVITY_CATEGORIES },
+    { kind: "news", items: NEWS_CATEGORIES },
+    { kind: "gallery", items: GALLERY_CATEGORIES },
+  ];
+  for (const { kind, items } of seeds) {
+    const count = (
+      db.prepare(`SELECT COUNT(*) as c FROM categories WHERE kind = ?`).get(kind) as { c: number }
+    ).c;
+    if (count > 0) continue;
+    for (const item of items) {
+      db.prepare(
+        `INSERT OR IGNORE INTO categories (id, kind, label, updated_at) VALUES (?, ?, ?, ?)`,
+      ).run(item.id, kind, item.label, now);
+    }
+  }
+}
+
+/** Migrates an older categories table (id-only primary key) to a composite (id, kind) key so the same id can exist for different kinds. */
+function migrateCategoriesPrimaryKey(db: DatabaseSync) {
+  const row = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'categories'`)
+    .get() as { sql: string } | undefined;
+  if (!row || !row.sql) return;
+  if (row.sql.includes("PRIMARY KEY (id, kind)") || row.sql.includes("PRIMARY KEY(id, kind)"))
+    return;
+  db.exec("BEGIN");
+  try {
+    db.exec(
+      `CREATE TABLE categories_new (id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('program', 'news', 'gallery')), label TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (id, kind))`,
+    );
+    db.exec(
+      `INSERT OR IGNORE INTO categories_new (id, kind, label, updated_at) SELECT id, kind, label, updated_at FROM categories`,
+    );
+    db.exec(`DROP TABLE categories`);
+    db.exec(`ALTER TABLE categories_new RENAME TO categories`);
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
