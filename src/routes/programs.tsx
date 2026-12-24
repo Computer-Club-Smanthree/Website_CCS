@@ -6,7 +6,7 @@ import { z } from "zod";
 import { DetailDialog } from "@/components/site/DetailDialog";
 import { FilterChips } from "@/components/site/FilterChips";
 import { JoinCta } from "@/components/site/JoinCta";
-import { EmptyState, PlaceholderMedia, PendingText } from "@/components/site/Placeholder";
+import { EmptyState, PendingText, ProjectImage } from "@/components/site/Placeholder";
 import { PageHero, Section, SectionHeading } from "@/components/site/Section";
 import { ACTIVITY_CATEGORIES } from "@/content/site";
 import { docText, usePageMetadata, usePublicContent } from "@/hooks/use-public-content";
@@ -49,6 +49,7 @@ function ProgramsPage() {
   const past = visible.filter((p) => p.activityStatus === "done");
   const open = programs.find((p) => p.id === openId) ?? null;
   const categoryLabel = (id: string) => categories.find((c) => c.id === id)?.label ?? id;
+  const mediaUrl = (id: string) => content?.media.find((m) => m.id === id)?.url ?? "";
 
   return (
     <>
@@ -116,7 +117,15 @@ function ProgramsPage() {
                     key={p.id}
                     className="flex flex-col rounded-2xl border border-border bg-card p-5"
                   >
-                    <PlaceholderMedia label={p.title} className="aspect-video rounded-xl" />
+                    <ProjectImage
+                      src={mediaUrl(p.media)}
+                      alt={p.title}
+                      label={p.title}
+                      fit={p.mediaFit}
+                      posX={p.mediaPosX}
+                      posY={p.mediaPosY}
+                      className="aspect-video rounded-xl"
+                    />
                     <span className="mt-4 font-mono text-xs uppercase tracking-wider text-primary">
                       {categoryLabel(p.category)}
                     </span>
@@ -170,7 +179,15 @@ function ProgramsPage() {
                         onClick={() => setOpenId(p.id)}
                         className="flex h-full w-full flex-col rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <PlaceholderMedia label={p.title} className="aspect-video rounded-xl" />
+                        <ProjectImage
+                          src={mediaUrl(p.media)}
+                          alt={p.title}
+                          label={p.title}
+                          fit={p.mediaFit}
+                          posX={p.mediaPosX}
+                          posY={p.mediaPosY}
+                          className="aspect-video rounded-xl"
+                        />
                         <span className="mt-4 font-mono text-xs uppercase tracking-wider text-primary">
                           {categoryLabel(p.category)}
                         </span>
@@ -193,6 +210,8 @@ function ProgramsPage() {
         onOpenChange={(o) => !o && setOpenId(null)}
         kind="Detail kegiatan"
         title={open?.title ?? ""}
+        mediaUrl={open ? mediaUrl(open.media) : undefined}
+        mediaAlt={open?.title}
         fields={[
           { label: "Kategori", value: open ? categoryLabel(open.category) : "" },
           { label: "Tanggal & waktu", value: open?.date ?? "" },

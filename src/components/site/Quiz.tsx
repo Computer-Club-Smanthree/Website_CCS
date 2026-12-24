@@ -266,7 +266,7 @@ function QuizResultView({
           : "Minat ini akan terisi otomatis di formulir dan tetap bisa kamu ubah."}
       </p>
       <div className="mt-5 border-t border-border pt-5">
-        <Button variant="ghost" onClick={onRetake}>
+        <Button variant="ghost" className="min-h-11" onClick={onRetake}>
           <RotateCcw aria-hidden="true" /> Ulangi kuis
         </Button>
       </div>

@@ -8,6 +8,7 @@ import {
 } from "@/components/admin/CollectionManager";
 import { Notice, PageHeader, PublishTag, Tag } from "@/components/admin/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCollection } from "@/hooks/use-admin-data";
 import { listSearchSchema, type FilterParam } from "@/lib/admin/filters";
 import {
   ACTIVITY_STATUSES,
@@ -18,6 +19,7 @@ import {
   labelOf,
 } from "@/lib/admin/labels";
 import { adminHead } from "@/lib/admin/route-helpers";
+import { newsMainCompanions, newsProblem } from "@/lib/admin/rules";
 
 export const Route = createFileRoute("/admin/_ws/news")({
   validateSearch: listSearchSchema,
@@ -40,6 +42,7 @@ function useFilters() {
 function Page() {
   const { filters, onFilter } = useFilters();
   const categories = useCategoryOptions("newsCategories");
+  const media = useCollection("media").data ?? [];
   const fields: FieldDef[] = [
     { key: "title", label: "Judul", type: "text", required: true },
     { key: "category", label: "Kategori", type: "select", options: categories },
@@ -60,8 +63,15 @@ function Page() {
     {
       key: "coverMediaId",
       label: "ID media sampul",
-      type: "text",
-      hint: "Salin ID dari Pustaka Media. Opsional.",
+      type: "media",
+      previewAspect: "aspect-video",
+      hint: "Salin ID dari Pustaka Media setelah aset diunggah dan disetujui. Opsional.",
+    },
+    {
+      key: "isFeatured",
+      label: "Jadikan berita utama",
+      type: "switch",
+      hint: "Tepat satu berita utama aktif. Menetapkan berita ini melepas pilihan sebelumnya. Tidak mengubah tanggal terbit dan harus berstatus Diterbitkan.",
     },
     {
       key: "publish",
@@ -97,16 +107,38 @@ function Page() {
               publishedDate: "",
               author: "",
               coverMediaId: "",
+              mediaFit: "cover",
+              mediaPosX: 50,
+              mediaPosY: 50,
+              isFeatured: false,
               publish: "draft",
             })}
             fields={fields}
             title={(r) => r.title}
-            meta={(r) => (
-              <>
-                <PublishTag state={r.publish} />
-                <Tag>{labelOf(categories, r.category)}</Tag>
-              </>
-            )}
+            meta={(r) => {
+              const linked = media.find((m) => m.id === r.coverMediaId.trim());
+              return (
+                <>
+                  {r.coverMediaId ? (
+                    linked?.url ? (
+                      <img
+                        src={linked.url}
+                        alt={linked.altText || linked.label}
+                        className="size-10 rounded-md object-cover ring-1 ring-border"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <Tag tone="warn">Media tidak ditemukan</Tag>
+                    )
+                  ) : null}
+                  <PublishTag state={r.publish} />
+                  {r.isFeatured ? <Tag tone="good">Berita utama</Tag> : null}
+                  <Tag>{labelOf(categories, r.category)}</Tag>
+                </>
+              );
+            }}
+            validate={newsProblem}
+            companions={newsMainCompanions}
             filters={filters}
             onFilter={onFilter}
             filterDefs={[

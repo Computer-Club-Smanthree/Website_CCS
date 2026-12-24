@@ -4,6 +4,7 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
 import type { DivisionId } from "@/content/divisions";
+import { clampPercent, normalizeMediaFit } from "@/lib/media-display";
 import type {
   ActivityEntry,
   AdminCollections,
@@ -42,6 +43,28 @@ function parseJson<T>(raw: string, fallback: T): T {
 
 function normalizeFocus(value: unknown): FocusPreference | null {
   return value === "coding" || value === "graphic-design" ? value : null;
+}
+
+interface DisplaySettings {
+  mediaFit: "cover" | "contain";
+  mediaPosX: number;
+  mediaPosY: number;
+}
+
+/** Normalizes per-content image display settings from client input or a DB row. */
+function displaySettings(input: {
+  mediaFit?: unknown;
+  mediaPosX?: unknown;
+  mediaPosY?: unknown;
+  media_fit?: unknown;
+  media_pos_x?: unknown;
+  media_pos_y?: unknown;
+}): DisplaySettings {
+  return {
+    mediaFit: normalizeMediaFit(input.mediaFit ?? input.media_fit),
+    mediaPosX: clampPercent(input.mediaPosX ?? input.media_pos_x),
+    mediaPosY: clampPercent(input.mediaPosY ?? input.media_pos_y),
+  };
 }
 
 export function listCollection<K extends CollectionKey>(
@@ -86,6 +109,7 @@ export function listCollection<K extends CollectionKey>(
         divisions: parseJson<DivisionId[]>(String(r.divisions), []),
         description: String(r.description),
         media: String(r.media),
+        ...displaySettings(r),
         publish: String(r.publish) as PublishState,
       })) as AdminCollections[K][];
     }
@@ -102,9 +126,11 @@ export function listCollection<K extends CollectionKey>(
         division: String(r.division) as DivisionId,
         description: String(r.description),
         media: String(r.media),
+        ...displaySettings(r),
         completed: Boolean(r.completed),
         completedAt: String(r.completed_at),
         featured: Boolean(r.featured),
+        mainProject: Boolean(r.main_project),
         publish: String(r.publish) as PublishState,
       })) as AdminCollections[K][];
     }
@@ -124,6 +150,8 @@ export function listCollection<K extends CollectionKey>(
         publishedDate: String(r.published_date || ""),
         author: String(r.author || ""),
         coverMediaId: String(r.cover_media_id || ""),
+        ...displaySettings(r),
+        isFeatured: Boolean(r.is_featured),
         publish: String(r.publish) as PublishState,
       })) as AdminCollections[K][];
     }
@@ -142,6 +170,7 @@ export function listCollection<K extends CollectionKey>(
         category: String(r.category),
         altText: String(r.alt_text),
         mediaId: String(r.media_id || ""),
+        ...displaySettings(r),
         permissionConfirmed: Boolean(r.permission_confirmed),
         publish: String(r.publish) as PublishState,
       })) as AdminCollections[K][];
@@ -199,6 +228,8 @@ export function listCollection<K extends CollectionKey>(
         filename: String(r.filename || ""),
         mimeType: String(r.mime_type || ""),
         sizeBytes: Number(r.size_bytes || 0),
+        width: Number(r.width || 0),
+        height: Number(r.height || 0),
         url: r.storage_path ? `/api/media/${String(r.id)}/file` : "",
       })) as AdminCollections[K][];
     }
@@ -307,11 +338,18 @@ export function saveCollectionRecord<K extends CollectionKey>(
       if (r.publish === "published" && !r.description.trim()) {
         throw new Error("Deskripsi wajib diisi sebelum program diterbitkan.");
       }
+      // `media` holds an optional Media Library asset id (not a free-text label).
+      const mediaId = (r.media || "").trim();
+      if (mediaId && !mediaExists(db, mediaId)) {
+        throw new Error("Aset media tidak ditemukan di Pustaka Media.");
+      }
+      const display = displaySettings(r);
+      const saved = { ...r, media: mediaId, ...display };
       const publishedAt = r.publish === "published" ? now : null;
       if (isNew) {
         db.prepare(
-          `INSERT INTO programs (id, title, category, date, activity_status, divisions, description, media, publish, updated_at, published_at, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO programs (id, title, category, date, activity_status, divisions, description, media, media_fit, media_pos_x, media_pos_y, publish, updated_at, published_at, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           id,
           r.title.trim(),
@@ -320,7 +358,10 @@ export function saveCollectionRecord<K extends CollectionKey>(
           r.activityStatus,
           JSON.stringify(r.divisions ?? []),
           r.description.trim(),
-          r.media.trim(),
+          mediaId,
+          display.mediaFit,
+          display.mediaPosX,
+          display.mediaPosY,
           r.publish,
           now,
           publishedAt,
@@ -328,7 +369,7 @@ export function saveCollectionRecord<K extends CollectionKey>(
         );
       } else {
         db.prepare(
-          `UPDATE programs SET title = ?, category = ?, date = ?, activity_status = ?, divisions = ?, description = ?, media = ?, publish = ?, updated_at = ?, published_at = COALESCE(published_at, ?), updated_by = ?
+          `UPDATE programs SET title = ?, category = ?, date = ?, activity_status = ?, divisions = ?, description = ?, media = ?, media_fit = ?, media_pos_x = ?, media_pos_y = ?, publish = ?, updated_at = ?, published_at = COALESCE(published_at, ?), updated_by = ?
            WHERE id = ?`,
         ).run(
           r.title.trim(),
@@ -337,7 +378,10 @@ export function saveCollectionRecord<K extends CollectionKey>(
           r.activityStatus,
           JSON.stringify(r.divisions ?? []),
           r.description.trim(),
-          r.media.trim(),
+          mediaId,
+          display.mediaFit,
+          display.mediaPosX,
+          display.mediaPosY,
           r.publish,
           now,
           publishedAt,
@@ -353,7 +397,7 @@ export function saveCollectionRecord<K extends CollectionKey>(
         id,
         `${isNew ? "Membuat" : "Memperbarui"} program "${r.title.trim()}" (${r.publish})`,
       );
-      return { ...r, id, demo: false, updatedAt: now } as AdminCollections[K];
+      return { ...saved, id, demo: false, updatedAt: now } as AdminCollections[K];
     }
 
     case "creations": {
@@ -367,13 +411,18 @@ export function saveCollectionRecord<K extends CollectionKey>(
           "Hanya karya yang selesai dan diterbitkan yang dapat dijadikan Featured Project.",
         );
       }
+      const mainProject = Boolean(r.mainProject);
+      if (mainProject && r.publish !== "published") {
+        throw new Error("Proyek Utama harus berstatus Diterbitkan.");
+      }
 
       // `media` holds an optional Media Library asset id (not a free-text label).
       const mediaId = (r.media || "").trim();
       if (mediaId && !mediaExists(db, mediaId)) {
         throw new Error("Aset media tidak ditemukan di Pustaka Media.");
       }
-      r.media = mediaId;
+      const display = displaySettings(r);
+      const saved = { ...r, media: mediaId, ...display, mainProject };
 
       const publishedAt = r.publish === "published" ? now : null;
       db.exec("BEGIN");
@@ -384,19 +433,26 @@ export function saveCollectionRecord<K extends CollectionKey>(
             id,
           );
         }
+        if (mainProject) {
+          db.prepare(`UPDATE creations SET main_project = 0 WHERE id != ?`).run(id);
+        }
         if (isNew) {
           db.prepare(
-            `INSERT INTO creations (id, title, division, description, media, completed, completed_at, featured, publish, updated_at, published_at, updated_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO creations (id, title, division, description, media, media_fit, media_pos_x, media_pos_y, completed, completed_at, featured, main_project, publish, updated_at, published_at, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(
             id,
             r.title.trim(),
             r.division,
             r.description.trim(),
-            r.media.trim(),
+            mediaId,
+            display.mediaFit,
+            display.mediaPosX,
+            display.mediaPosY,
             r.completed ? 1 : 0,
             r.completedAt,
             r.featured ? 1 : 0,
+            mainProject ? 1 : 0,
             r.publish,
             now,
             publishedAt,
@@ -404,16 +460,20 @@ export function saveCollectionRecord<K extends CollectionKey>(
           );
         } else {
           db.prepare(
-            `UPDATE creations SET title = ?, division = ?, description = ?, media = ?, completed = ?, completed_at = ?, featured = ?, publish = ?, updated_at = ?, published_at = COALESCE(published_at, ?), updated_by = ?
+            `UPDATE creations SET title = ?, division = ?, description = ?, media = ?, media_fit = ?, media_pos_x = ?, media_pos_y = ?, completed = ?, completed_at = ?, featured = ?, main_project = ?, publish = ?, updated_at = ?, published_at = COALESCE(published_at, ?), updated_by = ?
              WHERE id = ?`,
           ).run(
             r.title.trim(),
             r.division,
             r.description.trim(),
-            r.media.trim(),
+            mediaId,
+            display.mediaFit,
+            display.mediaPosX,
+            display.mediaPosY,
             r.completed ? 1 : 0,
             r.completedAt,
             r.featured ? 1 : 0,
+            mainProject ? 1 : 0,
             r.publish,
             now,
             publishedAt,
@@ -434,7 +494,7 @@ export function saveCollectionRecord<K extends CollectionKey>(
         id,
         `${isNew ? "Membuat" : "Memperbarui"} karya "${r.title.trim()}" (${r.publish})`,
       );
-      return { ...r, id, demo: false, updatedAt: now } as AdminCollections[K];
+      return { ...saved, id, demo: false, updatedAt: now } as AdminCollections[K];
     }
 
     case "news": {
@@ -445,46 +505,71 @@ export function saveCollectionRecord<K extends CollectionKey>(
           "Ringkasan, isi, dan tanggal terbit berita wajib diisi sebelum diterbitkan.",
         );
       }
-      if (r.coverMediaId && !mediaExists(db, r.coverMediaId)) {
+      const coverMediaId = (r.coverMediaId || "").trim();
+      if (coverMediaId && !mediaExists(db, coverMediaId)) {
         throw new Error("Media sampul tidak ditemukan di Pustaka Media.");
       }
+      const isFeatured = Boolean(r.isFeatured);
+      if (isFeatured && r.publish !== "published") {
+        throw new Error("Hanya berita yang sudah diterbitkan yang dapat dijadikan berita utama.");
+      }
+      const display = displaySettings(r);
+      const saved = { ...r, coverMediaId, ...display, isFeatured };
       const publishedAt = r.publish === "published" ? now : null;
-      if (isNew) {
-        db.prepare(
-          `INSERT INTO news (id, title, category, summary, body, published_date, author, cover_media_id, publish, updated_at, published_at, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).run(
-          id,
-          r.title.trim(),
-          r.category,
-          r.summary.trim(),
-          r.body.trim(),
-          r.publishedDate || "",
-          r.author.trim(),
-          r.coverMediaId.trim(),
-          r.publish,
-          now,
-          publishedAt,
-          actor.id,
-        );
-      } else {
-        db.prepare(
-          `UPDATE news SET title = ?, category = ?, summary = ?, body = ?, published_date = ?, author = ?, cover_media_id = ?, publish = ?, updated_at = ?, published_at = COALESCE(published_at, ?), updated_by = ?
-           WHERE id = ?`,
-        ).run(
-          r.title.trim(),
-          r.category,
-          r.summary.trim(),
-          r.body.trim(),
-          r.publishedDate || "",
-          r.author.trim(),
-          r.coverMediaId.trim(),
-          r.publish,
-          now,
-          publishedAt,
-          actor.id,
-          id,
-        );
+      db.exec("BEGIN");
+      try {
+        if (isFeatured) {
+          db.prepare(`UPDATE news SET is_featured = 0 WHERE id != ?`).run(id);
+        }
+        if (isNew) {
+          db.prepare(
+            `INSERT INTO news (id, title, category, summary, body, published_date, author, cover_media_id, media_fit, media_pos_x, media_pos_y, is_featured, publish, updated_at, published_at, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).run(
+            id,
+            r.title.trim(),
+            r.category,
+            r.summary.trim(),
+            r.body.trim(),
+            r.publishedDate || "",
+            r.author.trim(),
+            coverMediaId,
+            display.mediaFit,
+            display.mediaPosX,
+            display.mediaPosY,
+            isFeatured ? 1 : 0,
+            r.publish,
+            now,
+            publishedAt,
+            actor.id,
+          );
+        } else {
+          db.prepare(
+            `UPDATE news SET title = ?, category = ?, summary = ?, body = ?, published_date = ?, author = ?, cover_media_id = ?, media_fit = ?, media_pos_x = ?, media_pos_y = ?, is_featured = ?, publish = ?, updated_at = ?, published_at = COALESCE(published_at, ?), updated_by = ?
+             WHERE id = ?`,
+          ).run(
+            r.title.trim(),
+            r.category,
+            r.summary.trim(),
+            r.body.trim(),
+            r.publishedDate || "",
+            r.author.trim(),
+            coverMediaId,
+            display.mediaFit,
+            display.mediaPosX,
+            display.mediaPosY,
+            isFeatured ? 1 : 0,
+            r.publish,
+            now,
+            publishedAt,
+            actor.id,
+            id,
+          );
+        }
+        db.exec("COMMIT");
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
       }
       recordAudit(
         db,
@@ -494,7 +579,7 @@ export function saveCollectionRecord<K extends CollectionKey>(
         id,
         `${isNew ? "Membuat" : "Memperbarui"} berita "${r.title.trim()}" (${r.publish})`,
       );
-      return { ...r, id, demo: false, updatedAt: now } as AdminCollections[K];
+      return { ...saved, id, demo: false, updatedAt: now } as AdminCollections[K];
     }
 
     case "gallery": {
@@ -512,11 +597,14 @@ export function saveCollectionRecord<K extends CollectionKey>(
       if (r.mediaId && !mediaExists(db, r.mediaId)) {
         throw new Error("Aset media tidak ditemukan di Pustaka Media.");
       }
+      const display = displaySettings(r);
+      const mediaId = (r.mediaId || "").trim();
+      const saved = { ...r, mediaId, ...display };
       const publishedAt = r.publish === "published" ? now : null;
       if (isNew) {
         db.prepare(
-          `INSERT INTO gallery (id, title, caption, kind, category, alt_text, media_id, permission_confirmed, publish, updated_at, published_at, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO gallery (id, title, caption, kind, category, alt_text, media_id, media_fit, media_pos_x, media_pos_y, permission_confirmed, publish, updated_at, published_at, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           id,
           r.title.trim(),
@@ -524,7 +612,10 @@ export function saveCollectionRecord<K extends CollectionKey>(
           r.kind,
           r.category,
           r.altText.trim(),
-          r.mediaId.trim(),
+          mediaId,
+          display.mediaFit,
+          display.mediaPosX,
+          display.mediaPosY,
           r.permissionConfirmed ? 1 : 0,
           r.publish,
           now,
@@ -533,7 +624,7 @@ export function saveCollectionRecord<K extends CollectionKey>(
         );
       } else {
         db.prepare(
-          `UPDATE gallery SET title = ?, caption = ?, kind = ?, category = ?, alt_text = ?, media_id = ?, permission_confirmed = ?, publish = ?, updated_at = ?, published_at = COALESCE(published_at, ?), updated_by = ?
+          `UPDATE gallery SET title = ?, caption = ?, kind = ?, category = ?, alt_text = ?, media_id = ?, media_fit = ?, media_pos_x = ?, media_pos_y = ?, permission_confirmed = ?, publish = ?, updated_at = ?, published_at = COALESCE(published_at, ?), updated_by = ?
            WHERE id = ?`,
         ).run(
           r.title.trim(),
@@ -541,7 +632,10 @@ export function saveCollectionRecord<K extends CollectionKey>(
           r.kind,
           r.category,
           r.altText.trim(),
-          r.mediaId.trim(),
+          mediaId,
+          display.mediaFit,
+          display.mediaPosX,
+          display.mediaPosY,
           r.permissionConfirmed ? 1 : 0,
           r.publish,
           now,
@@ -558,7 +652,7 @@ export function saveCollectionRecord<K extends CollectionKey>(
         id,
         `${isNew ? "Membuat" : "Memperbarui"} galeri "${r.title.trim()}" (${r.publish})`,
       );
-      return { ...r, id, demo: false, updatedAt: now } as AdminCollections[K];
+      return { ...saved, id, demo: false, updatedAt: now } as AdminCollections[K];
     }
 
     case "structureNodes": {
@@ -713,7 +807,16 @@ export function saveCollectionRecord<K extends CollectionKey>(
         id,
         `${isNew ? "Menambah" : "Memperbarui"} media "${r.label.trim()}"`,
       );
-      return { ...r, id, demo: false, updatedAt: now } as AdminCollections[K];
+      const dims = db.prepare(`SELECT width, height FROM media WHERE id = ?`).get(id) as
+        { width: number; height: number } | undefined;
+      return {
+        ...r,
+        id,
+        width: Number(dims?.width ?? r.width ?? 0),
+        height: Number(dims?.height ?? r.height ?? 0),
+        demo: false,
+        updatedAt: now,
+      } as AdminCollections[K];
     }
 
     case "programCategories":
@@ -792,8 +895,9 @@ export function removeCollectionRecord(
         }
       ).c +
       (db.prepare(`SELECT COUNT(*) as c FROM creations WHERE media = ?`).get(id) as { c: number })
-        .c;
-    if (used > 0) throw new Error("Media masih dipakai oleh galeri, berita, atau karya.");
+        .c +
+      (db.prepare(`SELECT COUNT(*) as c FROM programs WHERE media = ?`).get(id) as { c: number }).c;
+    if (used > 0) throw new Error("Media masih dipakai oleh galeri, berita, karya, atau program.");
     const row = db.prepare(`SELECT storage_path FROM media WHERE id = ?`).get(id) as
       { storage_path: string } | undefined;
     const storagePath = row?.storage_path ?? "";
@@ -956,6 +1060,9 @@ function getPublishedMediaIds(db: DatabaseSync): Set<string> {
        WHERE publish = 'published' AND cover_media_id != ''
        UNION
        SELECT media AS id FROM creations
+       WHERE publish = 'published' AND media != ''
+       UNION
+       SELECT media AS id FROM programs
        WHERE publish = 'published' AND media != ''`,
     )
     .all() as { id: string }[];
@@ -1006,9 +1113,11 @@ export function getPublicDivisionShowcase(db: DatabaseSync, division: DivisionId
     division: String(r.division) as DivisionId,
     description: String(r.description),
     media: String(r.media),
+    ...displaySettings(r),
     completed: Boolean(r.completed),
     completedAt: String(r.completed_at),
     featured: Boolean(r.featured),
+    mainProject: Boolean(r.main_project),
     publish: "published",
   }));
 

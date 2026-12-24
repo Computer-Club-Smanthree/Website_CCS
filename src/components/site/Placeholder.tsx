@@ -1,6 +1,7 @@
 import { Clock, ImageIcon, Inbox, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { mediaObjectStyle, type MediaFit } from "@/lib/media-display";
 import { cn } from "@/lib/utils";
 
 /** Marks anything that is not official CCS content yet. */
@@ -8,7 +9,7 @@ export function TempBadge({ children, className }: { children?: ReactNode; class
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-sm bg-gold px-1.5 py-0.5 font-mono text-[0.68rem] font-semibold uppercase tracking-wider text-gold-foreground",
+        "inline-flex items-center gap-1 rounded-sm bg-gold px-1.5 py-0.5 font-mono text-xs font-semibold uppercase tracking-wider text-gold-foreground",
         className,
       )}
     >
@@ -51,11 +52,18 @@ export function ProjectImage({
   alt,
   label,
   className,
+  fit,
+  posX,
+  posY,
 }: {
   src?: string;
   alt?: string;
   label: string;
   className?: string;
+  /** How the image fills the frame; stored per content entry. */
+  fit?: MediaFit | string | undefined;
+  posX?: number | undefined;
+  posY?: number | undefined;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = Boolean(src) && failedSrc === src;
@@ -68,7 +76,8 @@ export function ProjectImage({
     <img
       src={src}
       alt={alt && alt.trim() !== "" ? alt : label}
-      className={cn("w-full bg-muted object-cover", className)}
+      className={cn("w-full bg-muted", className)}
+      style={mediaObjectStyle(fit, posX, posY)}
       loading="lazy"
       onError={() => setFailedSrc(src)}
     />

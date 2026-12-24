@@ -5,11 +5,12 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { CollectionManager, type FieldDef } from "@/components/admin/CollectionManager";
-import { PageHeader, Tag } from "@/components/admin/ui";
+import { Notice, PageHeader, Tag } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { listSearchSchema, type FilterParam } from "@/lib/admin/filters";
 import { MEDIA_KINDS, labelOf } from "@/lib/admin/labels";
 import { adminHead } from "@/lib/admin/route-helpers";
+import { aspectRatioLabel, mediaQualityWarnings } from "@/lib/media-display";
 
 export const Route = createFileRoute("/admin/_ws/media")({
   validateSearch: listSearchSchema,
@@ -61,12 +62,17 @@ function Page() {
         credentials: "include",
         body: form,
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as {
+        error?: string;
+        width?: number;
+        height?: number;
+      };
       if (!res.ok) {
         toast.error(data.error || "Gagal mengunggah berkas.");
         return;
       }
-      toast.success(`Berkas "${file.name}" berhasil diunggah.`);
+      const sizeLabel = data.width && data.height ? ` (${data.width}×${data.height} px)` : "";
+      toast.success(`Berkas "${file.name}" berhasil diunggah${sizeLabel}.`);
       await queryClient.invalidateQueries({ queryKey: ["admin"] });
     } catch {
       toast.error("Gagal mengunggah berkas.");
@@ -82,6 +88,12 @@ function Page() {
         title="Pustaka Media"
         description="Kelola aset gambar, video, dan logo CCS. Berkas yang belum disetujui tidak tampil di halaman publik."
       />
+      <Notice>
+        Resolusi sekitar 0,92 megapiksel atau lebih menjadi acuan kualitas umum, bukan syarat
+        unggah. Rasio yang sesuai bergantung pada area tujuan. Berkas asli disimpan utuh sebagai
+        master; pilih Contain/Cover dan atur crop pada form konten (Karya, Galeri, Berita, Program)
+        setelah ID aset dimasukkan.
+      </Notice>
       <input
         ref={fileRef}
         type="file"
@@ -130,6 +142,16 @@ function Page() {
                   {r.sizeBytes ? ` · ${Math.round(r.sizeBytes / 1024)} KB` : ""}
                 </span>
               ) : null}
+              {r.width && r.height ? (
+                <span className="text-xs text-muted-foreground">
+                  {r.width} × {r.height} px · rasio {aspectRatioLabel(r.width, r.height)}
+                </span>
+              ) : null}
+              {mediaQualityWarnings(r).map((w) => (
+                <Tag key={w} tone="warn">
+                  {w}
+                </Tag>
+              ))}
               <div className="flex items-center gap-1">
                 <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
                   {r.id}

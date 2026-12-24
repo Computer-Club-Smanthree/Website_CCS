@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Network } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { JoinCta } from "@/components/site/JoinCta";
 import { EmptyState } from "@/components/site/Placeholder";
@@ -47,50 +48,81 @@ function buildTree(nodes: Node[]): { node: Node; children: TreeItem[] }[] {
 
 type TreeItem = { node: Node; children: TreeItem[] };
 
+/** One org node. Fixed size keeps every card equal regardless of text length. */
 function NodeCard({ node }: { node: Node }) {
   const divisionLabel = node.division ? DIVISIONS[node.division].name : "";
   return (
-    <article className="w-full max-w-xs rounded-2xl border border-border bg-card p-5 text-center shadow-sm">
-      <p className="font-display text-lg font-semibold text-foreground">{node.position}</p>
-      {node.name ? <p className="mt-1 text-sm text-foreground">{node.name}</p> : null}
+    <article className="flex h-36 w-60 shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border border-border bg-card px-4 py-3 text-center shadow-sm">
+      <p className="line-clamp-3 max-w-full break-words font-display text-base font-semibold leading-snug text-foreground">
+        {node.position}
+      </p>
+      {node.name ? (
+        <p className="line-clamp-1 max-w-full truncate text-sm text-foreground">{node.name}</p>
+      ) : null}
       {divisionLabel || node.unit ? (
-        <p className="mt-1 text-xs font-medium uppercase tracking-wide text-primary">
+        <p className="line-clamp-2 max-w-full break-words text-xs font-medium uppercase leading-tight tracking-wide text-primary">
           {[divisionLabel, node.unit].filter(Boolean).join(" · ")}
         </p>
       ) : null}
       {node.period ? (
-        <p className="mt-1 font-mono text-xs text-muted-foreground">Periode {node.period}</p>
+        <p className="line-clamp-1 max-w-full font-mono text-xs text-muted-foreground">
+          Periode {node.period}
+        </p>
       ) : null}
     </article>
   );
 }
 
-function TreeBranch({ items, depth }: { items: TreeItem[]; depth: number }) {
-  if (items.length === 0) return null;
-  const single = items.length === 1;
+function TreeItemView({ item }: { item: TreeItem }) {
   return (
-    <div className={cn("flex flex-col items-center", depth > 0 && "mt-8")}>
-      <ul
-        className={cn(
-          "flex w-full flex-col items-center gap-4",
-          !single && "md:flex-row md:flex-wrap md:items-start md:justify-center md:gap-x-6",
-        )}
-      >
-        {items.map((item) => (
-          <li
-            key={item.node.id}
-            className="flex w-full flex-col items-center md:w-auto md:items-center"
-          >
-            <NodeCard node={item.node} />
-            {item.children.length > 0 ? (
-              <>
-                <span className="h-8 w-0.5 bg-border" aria-hidden="true" />
-                <TreeBranch items={item.children} depth={depth + 1} />
-              </>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+    <div className="flex flex-col items-center">
+      <NodeCard node={item.node} />
+      {item.children.length > 0 ? (
+        <>
+          {/* Vertical stem touches the bottom edge of the card. */}
+          <span className="h-7 w-0.5 shrink-0 bg-border" aria-hidden="true" />
+          <TreeBranch items={item.children} />
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Connectors touch node edges: a single child uses a direct vertical line;
+ * several children share one continuous horizontal bar with vertical drops.
+ */
+function TreeBranch({ items }: { items: TreeItem[] }) {
+  if (items.length === 0) return null;
+  if (items.length === 1) {
+    return (
+      <div className="flex justify-center">
+        <TreeItemView item={items[0]!} />
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-start justify-center">
+      {items.map((item, i) => {
+        const first = i === 0;
+        const last = i === items.length - 1;
+        return (
+          <div key={item.node.id} className="relative flex flex-col items-center px-3 pt-6">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "absolute top-0 h-0.5 bg-border",
+                first ? "left-1/2 right-0" : last ? "left-0 right-1/2" : "left-0 right-0",
+              )}
+            />
+            <span
+              aria-hidden="true"
+              className="absolute left-1/2 top-0 h-6 w-0.5 -translate-x-1/2 bg-border"
+            />
+            <TreeItemView item={item} />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -109,6 +141,30 @@ function StructurePage() {
     parentId: n.parentId,
   }));
   const tree = buildTree(nodes);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScroll, setCanScroll] = useState(false);
+  const nodeCount = content?.structureNodes?.length ?? 0;
+
+  // On narrow screens the chart is wider than the viewport; start centered on the top node.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let lastWidth = -1;
+    const center = () => {
+      lastWidth = el.clientWidth;
+      setCanScroll(el.scrollWidth > el.clientWidth + 1);
+      el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+    };
+    center();
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === lastWidth) return;
+      lastWidth = el.clientWidth;
+      setCanScroll(el.scrollWidth > el.clientWidth + 1);
+      el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [nodeCount]);
 
   usePageMetadata(
     doc,
@@ -138,7 +194,13 @@ function StructurePage() {
             "Bagan ini menunjukkan hubungan jabatan dalam organisasi CCS.",
           )}
         />
-        <div className="overflow-x-auto pb-2">
+        <div
+          ref={scrollRef}
+          role="region"
+          aria-label="Bagan struktur organisasi"
+          tabIndex={0}
+          className="overflow-x-auto overscroll-x-contain pb-2 focus-visible:outline-3"
+        >
           {tree.length === 0 ? (
             <EmptyState
               icon={Network}
@@ -146,11 +208,20 @@ function StructurePage() {
               description="Data jabatan dan pengurus akan ditampilkan setelah dikonfirmasi dan diberi izin publikasi oleh CCS."
             />
           ) : (
-            <div className="mx-auto min-w-[18rem] max-w-5xl">
-              <TreeBranch items={tree} depth={0} />
+            <div className="mx-auto w-max min-w-full px-3 sm:px-2">
+              <div className="flex items-start justify-center gap-10">
+                {tree.map((item) => (
+                  <TreeItemView key={item.node.id} item={item} />
+                ))}
+              </div>
             </div>
           )}
         </div>
+        {canScroll ? (
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            Geser bagan ke kiri atau kanan untuk melihat seluruh struktur.
+          </p>
+        ) : null}
       </Section>
 
       <JoinCta

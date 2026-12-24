@@ -42,10 +42,12 @@ function CreationsPage() {
   );
 
   const active = CATEGORIES.some((c) => c.id === divisi) ? divisi : undefined;
+  // The manual main-project pick wins; older page-document selection stays as fallback.
+  const mainProject = all.find((w) => w.mainProject) ?? null;
   const editorialFeaturedId = typeof doc.featuredId === "string" ? doc.featuredId : "";
-  const featured = editorialFeaturedId
-    ? (all.find((w) => w.id === editorialFeaturedId) ?? null)
-    : null;
+  const featured =
+    mainProject ??
+    (editorialFeaturedId ? (all.find((w) => w.id === editorialFeaturedId) ?? null) : null);
   const collection = all.filter((w) => w.id !== featured?.id && (!active || w.division === active));
   const open = all.find((w) => w.id === openId) ?? null;
 
@@ -73,14 +75,17 @@ function CreationsPage() {
               src={mediaUrl(featured.media)}
               alt={featured.title}
               label={featured.title}
-              className="h-full min-h-56 border-0"
+              fit={featured.mediaFit}
+              posX={featured.mediaPosX}
+              posY={featured.mediaPosY}
+              className="aspect-video w-full border-0 md:aspect-auto md:h-full md:min-h-56"
             />
             <div className="flex flex-col justify-center p-6 sm:p-10">
               <TempBadge className="self-start">{DIVISIONS[featured.division].shortName}</TempBadge>
               <h3 className="mt-3 text-2xl font-bold sm:text-3xl">{featured.title}</h3>
               <p className="mt-3 leading-relaxed text-muted-foreground">{featured.description}</p>
               <Button
-                className="mt-6 self-start"
+                className="mt-6 min-h-11 self-start"
                 variant="outline"
                 onClick={() => setOpenId(featured.id)}
               >
@@ -136,6 +141,9 @@ function CreationsPage() {
                       src={mediaUrl(w.media)}
                       alt={w.title}
                       label={w.title}
+                      fit={w.mediaFit}
+                      posX={w.mediaPosX}
+                      posY={w.mediaPosY}
                       className="aspect-video rounded-xl"
                     />
                     <span className="mt-4 font-mono text-xs uppercase tracking-wider text-primary">
@@ -161,6 +169,9 @@ function CreationsPage() {
         onOpenChange={(o) => !o && setOpenId(null)}
         kind="Detail proyek"
         title={open?.title ?? ""}
+        mediaUrl={open ? mediaUrl(open.media) : undefined}
+        mediaAlt={open?.title}
+        allowFullscreen
         fields={[
           { label: "Divisi", value: open ? DIVISIONS[open.division].name : "" },
           {

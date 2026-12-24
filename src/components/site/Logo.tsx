@@ -12,7 +12,7 @@ export function Logo({ className }: { className?: string }) {
       />
       <span className="flex min-w-0 flex-col leading-tight">
         <span className="font-display text-base font-bold">{SITE.shortName}</span>
-        <span className="truncate text-[0.7rem] text-muted-foreground">{SITE.school}</span>
+        <span className="truncate text-xs text-muted-foreground">{SITE.school}</span>
       </span>
     </span>
   );

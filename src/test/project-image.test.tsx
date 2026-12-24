@@ -32,4 +32,20 @@ describe("Project image", () => {
     expect(fallback.tagName).not.toBe("IMG");
     expect(fallback).toHaveTextContent("Hilang");
   });
+
+  it("applies the saved fit and focal position to the frame", () => {
+    render(
+      <ProjectImage
+        src="/api/media/m-2/file"
+        alt="Poster"
+        label="Poster"
+        fit="contain"
+        posX={20}
+        posY={80}
+        className="aspect-video"
+      />,
+    );
+    const img = screen.getByRole("img", { name: "Poster" });
+    expect(img).toHaveStyle({ objectFit: "contain", objectPosition: "20% 80%" });
+  });
 });

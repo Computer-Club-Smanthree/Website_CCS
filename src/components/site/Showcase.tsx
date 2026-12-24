@@ -9,6 +9,9 @@ export interface ShowcaseItem {
   description: string;
   /** Media Library asset id for the project image (empty when none is linked). */
   media: string;
+  mediaFit?: string | undefined;
+  mediaPosX?: number | undefined;
+  mediaPosY?: number | undefined;
 }
 
 /** Featured project + supporting works for one division (completed, published works only). */
@@ -43,7 +46,10 @@ export function Showcase({
             src={mediaUrl(featured.media)}
             alt={featured.title}
             label={`Gambar karya unggulan ${name}`}
-            className="h-full min-h-56 border-0"
+            fit={featured.mediaFit}
+            posX={featured.mediaPosX}
+            posY={featured.mediaPosY}
+            className="aspect-video w-full border-0 md:aspect-auto md:h-full md:min-h-56"
           />
           <div className="flex flex-col justify-center p-6 sm:p-10">
             <span className="font-mono text-xs font-semibold uppercase tracking-wider text-primary">
@@ -68,6 +74,9 @@ export function Showcase({
               mediaLabel="Thumbnail karya"
               mediaUrl={mediaUrl(w.media)}
               mediaAlt={w.title}
+              mediaFit={w.mediaFit}
+              mediaPosX={w.mediaPosX}
+              mediaPosY={w.mediaPosY}
               headingLevel="h4"
             />
           ))}

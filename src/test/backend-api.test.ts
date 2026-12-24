@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type { CreationRecord, NewsRecord } from "@/lib/admin/types";
 import {
   bootstrapFirstAdmin,
   canAccessCollection,
@@ -583,5 +584,191 @@ describe("Backend security, RBAC, and CMS persistence", () => {
       adminUser,
     );
     expect(plain.media).toBe("");
+  });
+
+  it("links program images to approved media only through published programs", () => {
+    const db = getDb();
+    const now = new Date().toISOString();
+    const mediaId = "media-program-image";
+    db.prepare(
+      `INSERT INTO media (id, label, kind, alt_text, approved, filename, mime_type, size_bytes, storage_path, uploaded_by, updated_at)
+       VALUES (?, 'Gambar kegiatan', 'image', 'Gambar kegiatan', 1, 'kegiatan.png', 'image/png', 10, 'kegiatan.png', ?, ?)`,
+    ).run(mediaId, adminUser.id, now);
+    const base = {
+      id: "",
+      demo: false,
+      updatedAt: "",
+      title: "Kegiatan bergambar",
+      category: "",
+      date: "2026-12-24",
+      activityStatus: "upcoming" as const,
+      divisions: ["coding" as const],
+      description: "Kegiatan dengan gambar",
+      media: mediaId,
+      publish: "draft" as const,
+    };
+
+    // Old payloads without display settings get safe defaults; unknown media is rejected.
+    expect(() =>
+      saveCollectionRecord(db, "programs", { ...base, media: "media-tidak-ada" }, adminUser),
+    ).toThrow(/Pustaka Media/);
+    const draft = saveCollectionRecord(db, "programs", base, adminUser);
+    expect(draft.media).toBe(mediaId);
+    expect(draft.mediaFit).toBe("cover");
+    expect(draft.mediaPosX).toBe(50);
+    expect(draft.mediaPosY).toBe(50);
+    expect(isMediaPublic(db, mediaId)).toBe(false);
+    expect(listPublicMedia(db).some((m) => m.id === mediaId)).toBe(false);
+
+    const published = saveCollectionRecord(
+      db,
+      "programs",
+      { ...draft, publish: "published", mediaFit: "contain", mediaPosX: 20, mediaPosY: 80 },
+      adminUser,
+    );
+    expect(published.mediaFit).toBe("contain");
+    expect(published.mediaPosX).toBe(20);
+    expect(published.mediaPosY).toBe(80);
+    expect(isMediaPublic(db, mediaId)).toBe(true);
+    expect(listPublicMedia(db).some((m) => m.id === mediaId)).toBe(true);
+    expect(listCollection(db, "programs").find((p) => p.id === published.id)).toMatchObject({
+      mediaFit: "contain",
+      mediaPosX: 20,
+      mediaPosY: 80,
+    });
+
+    // Media used by a program cannot be deleted.
+    expect(() => removeCollectionRecord(db, "media", mediaId, adminUser)).toThrow(/program/);
+
+    // Unpublishing closes public access again.
+    saveCollectionRecord(db, "programs", { ...published, publish: "draft" }, adminUser);
+    expect(isMediaPublic(db, mediaId)).toBe(false);
+  });
+
+  it("keeps one Proyek Utama active and stores per-project display settings", () => {
+    const db = getDb();
+    const make = (title: string, over: Partial<CreationRecord> = {}) =>
+      saveCollectionRecord(
+        db,
+        "creations",
+        {
+          id: "",
+          demo: false,
+          updatedAt: "",
+          title,
+          division: "coding",
+          description: "Deskripsi",
+          media: "",
+          completed: false,
+          completedAt: "",
+          featured: false,
+          publish: "published",
+          ...over,
+        },
+        adminUser,
+      );
+
+    const first = make("Utama A", {
+      mainProject: true,
+      mediaFit: "contain",
+      mediaPosX: 10,
+      mediaPosY: 90,
+    });
+    const second = make("Utama B", { mainProject: true });
+    const list = listCollection(db, "creations");
+    expect(list.filter((c) => c.mainProject).map((c) => c.id)).toEqual([second.id]);
+    expect(list.find((c) => c.id === first.id)).toMatchObject({
+      mainProject: false,
+      mediaFit: "contain",
+      mediaPosX: 10,
+      mediaPosY: 90,
+    });
+    expect(() => make("Draf utama", { mainProject: true, publish: "draft" })).toThrow(
+      /Proyek Utama/,
+    );
+
+    // Values are clamped; unknown fit falls back to cover.
+    const odd = make("Nilai aneh", {
+      mediaFit: "stretch" as never,
+      mediaPosX: 500,
+      mediaPosY: -10,
+    });
+    expect(odd.mediaFit).toBe("cover");
+    expect(odd.mediaPosX).toBe(100);
+    expect(odd.mediaPosY).toBe(0);
+  });
+
+  it("keeps one manual main news and stores gallery display settings", () => {
+    const db = getDb();
+    const now = new Date().toISOString();
+    const makeNews = (title: string, over: Partial<NewsRecord> = {}) =>
+      saveCollectionRecord(
+        db,
+        "news",
+        {
+          id: "",
+          demo: false,
+          updatedAt: "",
+          title,
+          category: "",
+          summary: "Ringkasan",
+          body: "Isi",
+          publishedDate: "2026-12-24",
+          author: "",
+          coverMediaId: "",
+          publish: "published",
+          ...over,
+        },
+        adminUser,
+      );
+
+    const first = makeNews("Utama pertama", {
+      isFeatured: true,
+      mediaFit: "contain",
+      mediaPosX: 30,
+      mediaPosY: 70,
+    });
+    const second = makeNews("Utama kedua", { isFeatured: true });
+    const news = listCollection(db, "news");
+    expect(news.filter((n) => n.isFeatured).map((n) => n.id)).toEqual([second.id]);
+    expect(news.find((n) => n.id === first.id)).toMatchObject({
+      isFeatured: false,
+      mediaFit: "contain",
+      mediaPosX: 30,
+      mediaPosY: 70,
+    });
+    expect(() => makeNews("Draf utama", { isFeatured: true, publish: "draft" })).toThrow(
+      /berita utama/,
+    );
+
+    const mediaId = "media-gallery-fit";
+    db.prepare(
+      `INSERT INTO media (id, label, kind, alt_text, approved, filename, mime_type, size_bytes, width, height, storage_path, uploaded_by, updated_at)
+       VALUES (?, 'Foto galeri', 'image', 'Foto galeri', 1, 'galeri.png', 'image/png', 10, 1600, 900, 'galeri.png', ?, ?)`,
+    ).run(mediaId, adminUser.id, now);
+    const gallery = saveCollectionRecord(
+      db,
+      "gallery",
+      {
+        id: "",
+        demo: false,
+        updatedAt: "",
+        title: "Galeri posisi",
+        caption: "",
+        kind: "photo",
+        category: "",
+        altText: "Dokumentasi",
+        mediaId,
+        mediaFit: "contain",
+        mediaPosX: 15,
+        mediaPosY: 85,
+        permissionConfirmed: true,
+        publish: "published",
+      },
+      adminUser,
+    );
+    expect(gallery).toMatchObject({ mediaFit: "contain", mediaPosX: 15, mediaPosY: 85 });
+    const listedMedia = listCollection(db, "media").find((m) => m.id === mediaId);
+    expect(listedMedia).toMatchObject({ width: 1600, height: 900 });
   });
 });

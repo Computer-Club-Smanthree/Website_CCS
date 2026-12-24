@@ -19,7 +19,12 @@ import {
   labelOf,
 } from "@/lib/admin/labels";
 import { adminHead } from "@/lib/admin/route-helpers";
-import { creationProblem, featureCompanions, showcasePreview } from "@/lib/admin/rules";
+import {
+  creationProblem,
+  featureCompanions,
+  mainProjectCompanions,
+  showcasePreview,
+} from "@/lib/admin/rules";
 
 export const Route = createFileRoute("/admin/_ws/creations")({
   validateSearch: listSearchSchema,
@@ -46,7 +51,8 @@ const FIELDS: FieldDef[] = [
   {
     key: "media",
     label: "ID aset Pustaka Media (opsional)",
-    type: "text",
+    type: "media",
+    previewAspect: "aspect-video",
     hint: "Unggah berkas di Pustaka Media, salin ID asetnya, lalu pastikan aset sudah disetujui. Kosongkan untuk memakai placeholder.",
   },
   { key: "completed", label: "Karya sudah selesai", type: "switch" },
@@ -56,6 +62,12 @@ const FIELDS: FieldDef[] = [
     label: "Featured Project divisi",
     type: "switch",
     hint: "Hanya karya selesai. Satu per divisi: memilih yang baru otomatis melepas pilihan sebelumnya.",
+  },
+  {
+    key: "mainProject",
+    label: "Jadikan Proyek Utama",
+    type: "switch",
+    hint: "Tampil sebagai Karya unggulan di halaman Karya. Tepat satu Proyek Utama aktif: memilih proyek ini otomatis melepas pilihan sebelumnya. Harus berstatus Diterbitkan dan tidak bergantung tanggal.",
   },
   { key: "publish", label: "Status publikasi", type: "select", options: PUBLISH_STATES },
 ];
@@ -67,11 +79,12 @@ function Page() {
     <>
       <PageHeader
         title="Karya & Proyek"
-        description="Kelola karya dan proyek. Featured Project per divisi dipakai di showcase halaman divisi; karya unggulan Beranda dipilih di Konten Halaman."
+        description="Kelola karya dan proyek. Proyek Utama tampil sebagai karya unggulan halaman Karya; Featured Project per divisi dipakai di showcase halaman divisi; karya unggulan Beranda dipilih di Konten Halaman."
       />
       <Notice>
         Aturan &quot;hanya karya selesai&quot; berlaku untuk showcase divisi saja. Halaman Karya
-        &amp; Proyek global menampilkan semua karya yang diterbitkan beserta statusnya.
+        &amp; Proyek global menampilkan semua karya yang diterbitkan beserta statusnya. Tepat satu
+        Proyek Utama aktif dan pilihan itu tidak mengubah urutan karya lain.
       </Notice>
       <CollectionManager
         collection="creations"
@@ -84,9 +97,13 @@ function Page() {
           division: "coding",
           description: "",
           media: "",
+          mediaFit: "cover",
+          mediaPosX: 50,
+          mediaPosY: 50,
           completed: false,
           completedAt: "",
           featured: false,
+          mainProject: false,
           publish: "draft",
         })}
         fields={FIELDS}
@@ -112,12 +129,16 @@ function Page() {
               <Tag tone={r.completed ? "good" : "neutral"}>
                 {r.completed ? "Selesai" : "Belum selesai"}
               </Tag>
+              {r.mainProject ? <Tag tone="good">Proyek Utama</Tag> : null}
               {r.featured ? <Tag tone="good">Featured</Tag> : null}
             </>
           );
         }}
         validate={creationProblem}
-        companions={featureCompanions}
+        companions={(all, draft) => [
+          ...featureCompanions(all, draft),
+          ...mainProjectCompanions(all, draft),
+        ]}
         filters={filters}
         onFilter={onFilter}
         filterDefs={[

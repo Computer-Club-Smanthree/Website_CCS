@@ -167,7 +167,7 @@ function DivisionsPage() {
                 <Link
                   to={d.to}
                   hash="karya"
-                  className="inline-flex items-center gap-1 self-start text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                  className="inline-flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-primary underline-offset-4 hover:underline"
                 >
                   Lihat showcase {d.shortName} <ArrowRight className="size-4" aria-hidden="true" />
                 </Link>
@@ -220,7 +220,7 @@ function DivisionsPage() {
             <p className="mt-2 flex-1 text-sm text-primary-foreground/85">
               Coba kuis minat atau langsung daftar tanpa memilih minat utama.
             </p>
-            <Button asChild variant="gold" size="default" className="mt-5 w-full">
+            <Button asChild variant="gold" size="default" className="mt-5 min-h-11 w-full">
               <a href="#kuis">
                 <Compass aria-hidden="true" /> Coba kuis minat
               </a>

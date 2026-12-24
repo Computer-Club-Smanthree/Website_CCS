@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { FilterChips } from "@/components/site/FilterChips";
 import { JoinCta } from "@/components/site/JoinCta";
-import { EmptyState, PlaceholderMedia } from "@/components/site/Placeholder";
+import { EmptyState, PlaceholderMedia, ProjectImage } from "@/components/site/Placeholder";
 import { PageHero, Section, SectionHeading } from "@/components/site/Section";
 import { docText, usePageMetadata, usePublicContent } from "@/hooks/use-public-content";
 import { pageHead } from "@/lib/seo";
@@ -92,16 +92,15 @@ function GalleryPage() {
                 return (
                   <li key={p.id}>
                     <figure>
-                      {url ? (
-                        <img
-                          src={url}
-                          alt={p.altText || p.title}
-                          className="aspect-video w-full rounded-2xl object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <PlaceholderMedia label={p.title} className="rounded-2xl" />
-                      )}
+                      <ProjectImage
+                        src={url}
+                        alt={p.altText || p.title}
+                        label={p.title}
+                        fit={p.mediaFit}
+                        posX={p.mediaPosX}
+                        posY={p.mediaPosY}
+                        className="aspect-video rounded-2xl"
+                      />
                       <figcaption className="mt-2">
                         <span className="block font-mono text-xs uppercase tracking-wider text-muted-foreground">
                           {label(p.category)}

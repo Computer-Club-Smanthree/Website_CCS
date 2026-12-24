@@ -8,6 +8,7 @@ import {
 } from "@/components/admin/CollectionManager";
 import { Notice, PageHeader, PublishTag, Tag } from "@/components/admin/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCollection } from "@/hooks/use-admin-data";
 import { listSearchSchema, type FilterParam } from "@/lib/admin/filters";
 import {
   ACTIVITY_STATUSES,
@@ -40,6 +41,7 @@ function useFilters() {
 function Page() {
   const { filters, onFilter } = useFilters();
   const categories = useCategoryOptions("programCategories");
+  const media = useCollection("media").data ?? [];
   const fields: FieldDef[] = [
     { key: "title", label: "Judul", type: "text", required: true },
     { key: "category", label: "Kategori", type: "select", options: categories },
@@ -49,9 +51,10 @@ function Page() {
     { key: "description", label: "Deskripsi", type: "textarea" },
     {
       key: "media",
-      label: "Media",
-      type: "text",
-      hint: "Referensi label aset di Pustaka Media — bukan unggahan berkas.",
+      label: "ID aset Pustaka Media (opsional)",
+      type: "media",
+      previewAspect: "aspect-video",
+      hint: "Unggah berkas di Pustaka Media, salin ID asetnya, lalu pastikan aset sudah disetujui. Kosongkan untuk memakai placeholder.",
     },
     { key: "publish", label: "Status publikasi", type: "select", options: PUBLISH_STATES },
   ];
@@ -81,17 +84,35 @@ function Page() {
               divisions: [],
               description: "",
               media: "",
+              mediaFit: "cover",
+              mediaPosX: 50,
+              mediaPosY: 50,
               publish: "draft",
             })}
             fields={fields}
             title={(r) => r.title}
-            meta={(r) => (
-              <>
-                <PublishTag state={r.publish} />
-                <Tag>{labelOf(ACTIVITY_STATUSES, r.activityStatus)}</Tag>
-                <Tag>{labelOf(categories, r.category)}</Tag>
-              </>
-            )}
+            meta={(r) => {
+              const linked = media.find((m) => m.id === r.media.trim());
+              return (
+                <>
+                  {r.media ? (
+                    linked?.url ? (
+                      <img
+                        src={linked.url}
+                        alt={linked.altText || linked.label}
+                        className="size-10 rounded-md object-cover ring-1 ring-border"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <Tag tone="warn">Media tidak ditemukan</Tag>
+                    )
+                  ) : null}
+                  <PublishTag state={r.publish} />
+                  <Tag>{labelOf(ACTIVITY_STATUSES, r.activityStatus)}</Tag>
+                  <Tag>{labelOf(categories, r.category)}</Tag>
+                </>
+              );
+            }}
             filters={filters}
             onFilter={onFilter}
             filterDefs={[

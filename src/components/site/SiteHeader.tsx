@@ -39,7 +39,11 @@ export function SiteHeader() {
   return (
     <div className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
-        <Link to="/" aria-label="CCS — Beranda" className="rounded-lg">
+        <Link
+          to="/"
+          aria-label="CCS — Beranda"
+          className="inline-flex min-h-11 items-center rounded-lg"
+        >
           <Logo />
         </Link>
         <nav aria-label="Navigasi utama" className="hidden lg:block">
@@ -64,7 +68,12 @@ export function SiteHeader() {
           </JoinButton>
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
-              <Button variant="outline" size="icon" className="lg:hidden" aria-label="Buka menu">
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-11 w-11 lg:hidden"
+                aria-label="Buka menu"
+              >
                 <Menu aria-hidden="true" />
               </Button>
             </SheetTrigger>
@@ -93,7 +102,7 @@ export function SiteHeader() {
                   ))}
                 </ul>
                 <div className="mt-5" onClick={() => setOpen(false)}>
-                  <JoinButton variant="default" className="w-full">
+                  <JoinButton variant="default" className="min-h-11 w-full">
                     Gabung CCS
                   </JoinButton>
                 </div>

@@ -8,6 +8,7 @@ import {
 } from "@/components/admin/CollectionManager";
 import { Notice, PageHeader, PublishTag, Tag } from "@/components/admin/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCollection } from "@/hooks/use-admin-data";
 import { listSearchSchema, type FilterParam } from "@/lib/admin/filters";
 import {
   ACTIVITY_STATUSES,
@@ -45,6 +46,7 @@ const KINDS = [
 function Page() {
   const { filters, onFilter } = useFilters();
   const categories = useCategoryOptions("galleryCategories");
+  const media = useCollection("media").data ?? [];
   const fields: FieldDef[] = [
     { key: "title", label: "Judul", type: "text", required: true },
     { key: "caption", label: "Keterangan (caption)", type: "textarea" },
@@ -59,8 +61,9 @@ function Page() {
     {
       key: "mediaId",
       label: "ID aset Pustaka Media",
-      type: "text",
-      hint: "Wajib sebelum diterbitkan. Salin ID dari Pustaka Media dan pastikan aset sudah disetujui.",
+      type: "media",
+      previewAspect: "aspect-video",
+      hint: "Wajib sebelum diterbitkan. Salin ID dari Pustaka Media dan pastikan aset sudah disetujui. Foto dapat diatur Contain/Cover dan posisinya; video tetap memakai pemutar dengan fullscreen bawaan.",
     },
     {
       key: "permissionConfirmed",
@@ -99,20 +102,38 @@ function Page() {
               category: categories[0]?.value ?? "",
               altText: "",
               mediaId: "",
+              mediaFit: "cover",
+              mediaPosX: 50,
+              mediaPosY: 50,
               permissionConfirmed: false,
               publish: "draft",
             })}
             fields={fields}
             title={(r) => r.title}
-            meta={(r) => (
-              <>
-                <PublishTag state={r.publish} />
-                <Tag>{labelOf(KINDS, r.kind)}</Tag>
-                <Tag tone={r.permissionConfirmed ? "good" : "warn"}>
-                  {r.permissionConfirmed ? "Izin dikonfirmasi" : "Izin belum dikonfirmasi"}
-                </Tag>
-              </>
-            )}
+            meta={(r) => {
+              const linked = media.find((m) => m.id === r.mediaId.trim());
+              return (
+                <>
+                  {r.mediaId ? (
+                    linked?.url ? (
+                      <img
+                        src={linked.url}
+                        alt={linked.altText || linked.label}
+                        className="size-10 rounded-md object-cover ring-1 ring-border"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <Tag tone="warn">Media tidak ditemukan</Tag>
+                    )
+                  ) : null}
+                  <PublishTag state={r.publish} />
+                  <Tag>{labelOf(KINDS, r.kind)}</Tag>
+                  <Tag tone={r.permissionConfirmed ? "good" : "warn"}>
+                    {r.permissionConfirmed ? "Izin dikonfirmasi" : "Izin belum dikonfirmasi"}
+                  </Tag>
+                </>
+              );
+            }}
             validate={(d) =>
               d.publish !== "published"
                 ? null
