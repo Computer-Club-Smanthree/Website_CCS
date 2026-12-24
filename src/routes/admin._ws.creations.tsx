@@ -8,6 +8,7 @@ import {
 } from "@/components/admin/CollectionManager";
 import { Notice, PageHeader, PublishTag, Tag } from "@/components/admin/ui";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCollection } from "@/hooks/use-admin-data";
 import { listSearchSchema, type FilterParam } from "@/lib/admin/filters";
 import {
   ACTIVITY_STATUSES,
@@ -44,9 +45,9 @@ const FIELDS: FieldDef[] = [
   { key: "description", label: "Deskripsi singkat", type: "textarea" },
   {
     key: "media",
-    label: "Media",
+    label: "ID aset Pustaka Media (opsional)",
     type: "text",
-    hint: "Referensi label aset di Pustaka Media — bukan unggahan berkas.",
+    hint: "Unggah berkas di Pustaka Media, salin ID asetnya, lalu pastikan aset sudah disetujui. Kosongkan untuk memakai placeholder.",
   },
   { key: "completed", label: "Karya sudah selesai", type: "switch" },
   { key: "completedAt", label: "Tanggal selesai", type: "date" },
@@ -61,6 +62,7 @@ const FIELDS: FieldDef[] = [
 
 function Page() {
   const { filters, onFilter } = useFilters();
+  const media = useCollection("media").data ?? [];
   return (
     <>
       <PageHeader
@@ -89,16 +91,31 @@ function Page() {
         })}
         fields={FIELDS}
         title={(r) => r.title}
-        meta={(r) => (
-          <>
-            <PublishTag state={r.publish} />
-            <Tag>{labelOf(DIVISION_OPTIONS, r.division)}</Tag>
-            <Tag tone={r.completed ? "good" : "neutral"}>
-              {r.completed ? "Selesai" : "Belum selesai"}
-            </Tag>
-            {r.featured ? <Tag tone="good">Featured</Tag> : null}
-          </>
-        )}
+        meta={(r) => {
+          const linkedMedia = media.find((m) => m.id === r.media.trim());
+          return (
+            <>
+              {r.media ? (
+                linkedMedia?.url ? (
+                  <img
+                    src={linkedMedia.url}
+                    alt={linkedMedia.altText || linkedMedia.label}
+                    className="size-10 rounded-md object-cover ring-1 ring-border"
+                    loading="lazy"
+                  />
+                ) : (
+                  <Tag tone="warn">Media tidak ditemukan</Tag>
+                )
+              ) : null}
+              <PublishTag state={r.publish} />
+              <Tag>{labelOf(DIVISION_OPTIONS, r.division)}</Tag>
+              <Tag tone={r.completed ? "good" : "neutral"}>
+                {r.completed ? "Selesai" : "Belum selesai"}
+              </Tag>
+              {r.featured ? <Tag tone="good">Featured</Tag> : null}
+            </>
+          );
+        }}
         validate={creationProblem}
         companions={featureCompanions}
         filters={filters}

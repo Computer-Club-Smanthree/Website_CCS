@@ -509,4 +509,79 @@ describe("Backend security, RBAC, and CMS persistence", () => {
     expect(saved.divisions).toEqual(["coding", "graphic-design"]);
     expect(saved.focusPreference).toBe("coding");
   });
+
+  it("links creation images to approved media only through published creations", () => {
+    const db = getDb();
+    const now = new Date().toISOString();
+    const mediaId = "media-creation-image";
+    db.prepare(
+      `INSERT INTO media (id, label, kind, alt_text, approved, filename, mime_type, size_bytes, storage_path, uploaded_by, updated_at)
+       VALUES (?, 'Gambar proyek', 'image', 'Gambar proyek', 1, 'proyek.png', 'image/png', 10, 'proyek.png', ?, ?)`,
+    ).run(mediaId, adminUser.id, now);
+
+    const baseCreation = {
+      id: "",
+      demo: false,
+      updatedAt: "",
+      title: "Proyek bergambar",
+      division: "coding" as const,
+      description: "Proyek dengan gambar",
+      media: mediaId,
+      completed: true,
+      completedAt: "2026-12-24",
+      featured: false,
+      publish: "draft" as const,
+    };
+
+    // Unknown media ids are rejected instead of being stored as free text.
+    expect(() =>
+      saveCollectionRecord(
+        db,
+        "creations",
+        { ...baseCreation, media: "media-tidak-ada" },
+        adminUser,
+      ),
+    ).toThrow(/Pustaka Media/);
+
+    // A draft keeps an approved image private.
+    const draft = saveCollectionRecord(db, "creations", baseCreation, adminUser);
+    expect(draft.media).toBe(mediaId);
+    expect(isMediaPublic(db, mediaId)).toBe(false);
+    expect(listPublicMedia(db).some((m) => m.id === mediaId)).toBe(false);
+
+    // Publishing exposes the image to the public API and showcase.
+    const published = saveCollectionRecord(
+      db,
+      "creations",
+      { ...draft, publish: "published" },
+      adminUser,
+    );
+    expect(isMediaPublic(db, mediaId)).toBe(true);
+    expect(listPublicMedia(db).some((m) => m.id === mediaId)).toBe(true);
+    const showcase = getPublicDivisionShowcase(db, "coding");
+    expect([showcase.featured, ...showcase.supporting].some((c) => c?.media === mediaId)).toBe(
+      true,
+    );
+
+    // Media used by a creation cannot be deleted.
+    expect(() => removeCollectionRecord(db, "media", mediaId, adminUser)).toThrow(/karya/);
+
+    // Unapproved assets stay private even when the creation is published.
+    db.prepare(`UPDATE media SET approved = 0 WHERE id = ?`).run(mediaId);
+    expect(isMediaPublic(db, mediaId)).toBe(false);
+    db.prepare(`UPDATE media SET approved = 1 WHERE id = ?`).run(mediaId);
+
+    // Unpublishing the creation closes public access to its image again.
+    saveCollectionRecord(db, "creations", { ...published, publish: "draft" }, adminUser);
+    expect(isMediaPublic(db, mediaId)).toBe(false);
+
+    // A creation without an image stays valid (placeholder fallback).
+    const plain = saveCollectionRecord(
+      db,
+      "creations",
+      { ...baseCreation, title: "Tanpa gambar", media: "" },
+      adminUser,
+    );
+    expect(plain.media).toBe("");
+  });
 });

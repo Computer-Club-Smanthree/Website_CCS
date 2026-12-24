@@ -257,6 +257,7 @@ export function DivisionDetail({ id }: { id: DivisionId }) {
           division={id}
           featured={showcase?.featured ?? null}
           supporting={showcase?.supporting ?? []}
+          mediaUrl={(id) => content?.media.find((m) => m.id === id)?.url ?? ""}
         />
       </Section>
 

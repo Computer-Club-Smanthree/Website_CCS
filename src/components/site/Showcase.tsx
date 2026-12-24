@@ -1,12 +1,13 @@
 import type { DivisionId } from "@/content/divisions";
 
-import { EmptyState, PlaceholderMedia } from "./Placeholder";
+import { EmptyState, ProjectImage } from "./Placeholder";
 import { SlotCard } from "./SlotCard";
 
 export interface ShowcaseItem {
   id: string;
   title: string;
   description: string;
+  /** Media Library asset id for the project image (empty when none is linked). */
   media: string;
 }
 
@@ -15,10 +16,13 @@ export function Showcase({
   division,
   featured,
   supporting,
+  mediaUrl = () => "",
 }: {
   division: DivisionId;
   featured: ShowcaseItem | null;
   supporting: ShowcaseItem[];
+  /** Resolves a public media id to its URL; unknown ids return "". */
+  mediaUrl?: (id: string) => string;
 }) {
   const name = division === "coding" ? "Coding" : "Graphic Design";
 
@@ -35,7 +39,9 @@ export function Showcase({
     <div className="space-y-6">
       {featured ? (
         <article className="grid overflow-hidden rounded-3xl border border-border bg-card md:grid-cols-2">
-          <PlaceholderMedia
+          <ProjectImage
+            src={mediaUrl(featured.media)}
+            alt={featured.title}
             label={`Gambar karya unggulan ${name}`}
             className="h-full min-h-56 border-0"
           />
@@ -60,6 +66,8 @@ export function Showcase({
               meta="Karya pendukung"
               description={w.description}
               mediaLabel="Thumbnail karya"
+              mediaUrl={mediaUrl(w.media)}
+              mediaAlt={w.title}
               headingLevel="h4"
             />
           ))}

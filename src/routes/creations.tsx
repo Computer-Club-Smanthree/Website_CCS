@@ -6,7 +6,7 @@ import { z } from "zod";
 import { DetailDialog } from "@/components/site/DetailDialog";
 import { FilterChips } from "@/components/site/FilterChips";
 import { JoinCta } from "@/components/site/JoinCta";
-import { EmptyState, PlaceholderMedia, TempBadge } from "@/components/site/Placeholder";
+import { EmptyState, ProjectImage, TempBadge } from "@/components/site/Placeholder";
 import { PageHero, Section, SectionHeading } from "@/components/site/Section";
 import { Button } from "@/components/ui/button";
 import { DIVISIONS, DIVISION_LIST } from "@/content/divisions";
@@ -32,6 +32,8 @@ function CreationsPage() {
   const { data: content } = usePublicContent();
   const doc = content?.documents.creations ?? {};
   const all = content?.creations ?? [];
+  // Only media that the public API exposes (approved and linked to published content).
+  const mediaUrl = (id: string) => content?.media.find((m) => m.id === id)?.url ?? "";
 
   usePageMetadata(
     doc,
@@ -67,7 +69,12 @@ function CreationsPage() {
         />
         {featured ? (
           <article className="grid overflow-hidden rounded-3xl border border-border bg-card md:grid-cols-2">
-            <PlaceholderMedia label={featured.title} className="h-full min-h-56 border-0" />
+            <ProjectImage
+              src={mediaUrl(featured.media)}
+              alt={featured.title}
+              label={featured.title}
+              className="h-full min-h-56 border-0"
+            />
             <div className="flex flex-col justify-center p-6 sm:p-10">
               <TempBadge className="self-start">{DIVISIONS[featured.division].shortName}</TempBadge>
               <h3 className="mt-3 text-2xl font-bold sm:text-3xl">{featured.title}</h3>
@@ -125,7 +132,12 @@ function CreationsPage() {
                     onClick={() => setOpenId(w.id)}
                     className="flex h-full w-full flex-col rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <PlaceholderMedia label={w.title} className="aspect-video rounded-xl" />
+                    <ProjectImage
+                      src={mediaUrl(w.media)}
+                      alt={w.title}
+                      label={w.title}
+                      className="aspect-video rounded-xl"
+                    />
                     <span className="mt-4 font-mono text-xs uppercase tracking-wider text-primary">
                       {DIVISIONS[w.division].shortName}
                     </span>

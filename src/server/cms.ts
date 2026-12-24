@@ -368,6 +368,13 @@ export function saveCollectionRecord<K extends CollectionKey>(
         );
       }
 
+      // `media` holds an optional Media Library asset id (not a free-text label).
+      const mediaId = (r.media || "").trim();
+      if (mediaId && !mediaExists(db, mediaId)) {
+        throw new Error("Aset media tidak ditemukan di Pustaka Media.");
+      }
+      r.media = mediaId;
+
       const publishedAt = r.publish === "published" ? now : null;
       db.exec("BEGIN");
       try {
@@ -783,8 +790,10 @@ export function removeCollectionRecord(
         db.prepare(`SELECT COUNT(*) as c FROM news WHERE cover_media_id = ?`).get(id) as {
           c: number;
         }
-      ).c;
-    if (used > 0) throw new Error("Media masih dipakai oleh galeri atau berita.");
+      ).c +
+      (db.prepare(`SELECT COUNT(*) as c FROM creations WHERE media = ?`).get(id) as { c: number })
+        .c;
+    if (used > 0) throw new Error("Media masih dipakai oleh galeri, berita, atau karya.");
     const row = db.prepare(`SELECT storage_path FROM media WHERE id = ?`).get(id) as
       { storage_path: string } | undefined;
     const storagePath = row?.storage_path ?? "";
@@ -936,7 +945,7 @@ export function setDocumentStatus(
   return getDocumentEnvelope(db, key);
 }
 
-/** Media IDs referenced by published public content (gallery/news). */
+/** Media IDs referenced by published public content (gallery, news, creations). */
 function getPublishedMediaIds(db: DatabaseSync): Set<string> {
   const rows = db
     .prepare(
@@ -944,14 +953,18 @@ function getPublishedMediaIds(db: DatabaseSync): Set<string> {
        WHERE publish = 'published' AND permission_confirmed = 1 AND media_id != ''
        UNION
        SELECT cover_media_id AS id FROM news
-       WHERE publish = 'published' AND cover_media_id != ''`,
+       WHERE publish = 'published' AND cover_media_id != ''
+       UNION
+       SELECT media AS id FROM creations
+       WHERE publish = 'published' AND media != ''`,
     )
     .all() as { id: string }[];
   return new Set(rows.map((r) => String(r.id)));
 }
 
 /**
- * A media asset is public only when it is approved AND linked to published content.
+ * A media asset is public only when it is approved AND linked to published content
+ * (gallery item, news cover, or creation image).
  * Approved assets that are unreferenced or only used in drafts stay private.
  */
 export function isMediaPublic(db: DatabaseSync, id: string): boolean {

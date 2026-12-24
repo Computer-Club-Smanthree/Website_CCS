@@ -1,5 +1,5 @@
 import { Clock, ImageIcon, Inbox, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -39,6 +39,39 @@ export function PlaceholderMedia({
       <Icon className="size-7 opacity-70" aria-hidden="true" />
       <span className="font-mono text-xs">{label}</span>
     </div>
+  );
+}
+
+/**
+ * Project image from the public media list. Falls back to the placeholder when the
+ * project has no usable image or when the browser cannot load the file.
+ */
+export function ProjectImage({
+  src,
+  alt,
+  label,
+  className,
+}: {
+  src?: string;
+  alt?: string;
+  label: string;
+  className?: string;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = Boolean(src) && failedSrc === src;
+
+  if (!src || failed) {
+    return <PlaceholderMedia label={label} {...(className ? { className } : {})} />;
+  }
+
+  return (
+    <img
+      src={src}
+      alt={alt && alt.trim() !== "" ? alt : label}
+      className={cn("w-full bg-muted object-cover", className)}
+      loading="lazy"
+      onError={() => setFailedSrc(src)}
+    />
   );
 }
 

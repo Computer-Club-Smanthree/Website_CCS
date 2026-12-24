@@ -1,6 +1,6 @@
 import { ArrowUpRight, type LucideIcon } from "lucide-react";
 
-import { PlaceholderMedia } from "./Placeholder";
+import { PlaceholderMedia, ProjectImage } from "./Placeholder";
 
 /** Card for a placeholder item (work, activity, article, media). */
 export function SlotCard({
@@ -9,6 +9,8 @@ export function SlotCard({
   description,
   mediaLabel,
   mediaIcon,
+  mediaUrl,
+  mediaAlt,
   onOpen,
   headingLevel: Heading = "h3",
 }: {
@@ -17,16 +19,27 @@ export function SlotCard({
   description?: string;
   mediaLabel: string;
   mediaIcon?: LucideIcon;
+  mediaUrl?: string;
+  mediaAlt?: string;
   onOpen?: () => void;
   headingLevel?: "h3" | "h4";
 }) {
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card transition-shadow hover:shadow-lift">
-      <PlaceholderMedia
-        label={mediaLabel}
-        className="border-0 border-b"
-        {...(mediaIcon ? { icon: mediaIcon } : {})}
-      />
+      {mediaUrl ? (
+        <ProjectImage
+          src={mediaUrl}
+          alt={mediaAlt ?? title}
+          label={mediaLabel}
+          className="border-0 border-b"
+        />
+      ) : (
+        <PlaceholderMedia
+          label={mediaLabel}
+          className="border-0 border-b"
+          {...(mediaIcon ? { icon: mediaIcon } : {})}
+        />
+      )}
       <div className="flex flex-1 flex-col p-5">
         {meta ? (
           <p className="mb-1.5 font-mono text-[0.7rem] font-medium uppercase tracking-wider text-primary">

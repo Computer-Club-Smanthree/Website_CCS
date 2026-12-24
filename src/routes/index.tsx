@@ -13,12 +13,7 @@ import {
 
 import { HeroArt } from "@/components/site/HeroArt";
 import { JoinButton } from "@/components/site/JoinButton";
-import {
-  EmptyState,
-  PendingText,
-  PlaceholderMedia,
-  TempBadge,
-} from "@/components/site/Placeholder";
+import { EmptyState, PendingText, ProjectImage, TempBadge } from "@/components/site/Placeholder";
 import { Container, Section, SectionHeading } from "@/components/site/Section";
 import { Button } from "@/components/ui/button";
 import { DIVISION_LIST } from "@/content/divisions";
@@ -83,6 +78,7 @@ function Index() {
   const supporting = content?.featuredCreations.supporting ?? [];
   const activities = (content?.programs ?? []).slice(0, 4);
   const activityCategories = content?.categories.program ?? [];
+  const mediaUrl = (id: string) => content?.media.find((m) => m.id === id)?.url ?? "";
 
   return (
     <>
@@ -220,7 +216,9 @@ function Index() {
           <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
             {featured ? (
               <article className="overflow-hidden rounded-3xl border border-border bg-card">
-                <PlaceholderMedia
+                <ProjectImage
+                  src={mediaUrl(featured.media)}
+                  alt={featured.title}
                   label={featured.title}
                   className="aspect-video border-0 border-b"
                 />
@@ -242,7 +240,9 @@ function Index() {
                     key={w.id}
                     className="flex items-center gap-4 rounded-2xl border border-border bg-card p-4 sm:flex-col sm:items-stretch lg:flex-row lg:items-center"
                   >
-                    <PlaceholderMedia
+                    <ProjectImage
+                      src={mediaUrl(w.media)}
+                      alt={w.title}
                       label={w.title}
                       className="aspect-square w-24 shrink-0 rounded-xl sm:w-full lg:w-24"
                     />
