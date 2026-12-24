@@ -6,7 +6,7 @@ import { z } from "zod";
 import { DetailDialog } from "@/components/site/DetailDialog";
 import { FilterChips } from "@/components/site/FilterChips";
 import { JoinCta } from "@/components/site/JoinCta";
-import { EmptyState, PlaceholderMedia } from "@/components/site/Placeholder";
+import { EmptyState, ProjectImage } from "@/components/site/Placeholder";
 import { PageHero, Section, SectionHeading } from "@/components/site/Section";
 import { Button } from "@/components/ui/button";
 import { docText, usePageMetadata, usePublicContent } from "@/hooks/use-public-content";
@@ -45,8 +45,9 @@ function NewsPage() {
   const label = (id: string) => categories.find((c) => c.id === id)?.label ?? id;
   const active = categories.some((c) => c.id === kategori) ? kategori : undefined;
   const visible = news.filter((n) => !active || n.category === active);
-  const featured = visible[0] ?? null;
-  const list = visible.slice(featured ? 1 : 0);
+  // Manual main news wins; when none is set, keep the existing latest-news fallback.
+  const featured = visible.find((n) => n.isFeatured) ?? visible[0] ?? null;
+  const list = visible.filter((n) => n.id !== featured?.id);
   const open = news.find((n) => n.id === openId) ?? null;
   const mediaUrl = (id: string) => content?.media.find((m) => m.id === id)?.url ?? "";
 
@@ -69,20 +70,15 @@ function NewsPage() {
         />
         {featured ? (
           <article className="grid overflow-hidden rounded-3xl border border-border bg-card md:grid-cols-2">
-            {mediaUrl(featured.coverMediaId) ? (
-              <img
-                src={mediaUrl(featured.coverMediaId)}
-                alt={featured.title}
-                className="h-full min-h-56 w-full object-cover"
-                loading="lazy"
-              />
-            ) : (
-              <PlaceholderMedia
-                label={featured.title}
-                icon={Newspaper}
-                className="h-full min-h-56 border-0"
-              />
-            )}
+            <ProjectImage
+              src={mediaUrl(featured.coverMediaId)}
+              alt={featured.title}
+              label={featured.title}
+              fit={featured.mediaFit}
+              posX={featured.mediaPosX}
+              posY={featured.mediaPosY}
+              className="aspect-video w-full border-0 md:aspect-auto md:h-full md:min-h-56"
+            />
             <div className="flex flex-col justify-center p-6 sm:p-10">
               <p className="font-mono text-xs font-semibold uppercase tracking-wider text-primary">
                 {label(featured.category)}
@@ -93,7 +89,7 @@ function NewsPage() {
                 {[featured.publishedDate, featured.author].filter(Boolean).join(" · ")}
               </p>
               <Button
-                className="mt-6 self-start"
+                className="mt-6 min-h-11 self-start"
                 variant="outline"
                 onClick={() => setOpenId(featured.id)}
               >
@@ -146,20 +142,15 @@ function NewsPage() {
                     onClick={() => setOpenId(n.id)}
                     className="flex h-full w-full flex-col rounded-2xl border border-border bg-card p-5 text-left transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    {mediaUrl(n.coverMediaId) ? (
-                      <img
-                        src={mediaUrl(n.coverMediaId)}
-                        alt={n.title}
-                        className="aspect-video w-full rounded-xl object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <PlaceholderMedia
-                        label={n.title}
-                        icon={Newspaper}
-                        className="aspect-video rounded-xl"
-                      />
-                    )}
+                    <ProjectImage
+                      src={mediaUrl(n.coverMediaId)}
+                      alt={n.title}
+                      label={n.title}
+                      fit={n.mediaFit}
+                      posX={n.mediaPosX}
+                      posY={n.mediaPosY}
+                      className="aspect-video rounded-xl"
+                    />
                     <span className="mt-4 font-mono text-xs uppercase tracking-wider text-primary">
                       {label(n.category)}
                     </span>
@@ -183,6 +174,8 @@ function NewsPage() {
         onOpenChange={(o) => !o && setOpenId(null)}
         kind="Detail artikel"
         title={open?.title ?? ""}
+        mediaUrl={open ? mediaUrl(open.coverMediaId) : undefined}
+        mediaAlt={open?.title}
         fields={[
           { label: "Kategori", value: open ? label(open.category) : "" },
           { label: "Tanggal terbit", value: open?.publishedDate ?? "" },

@@ -11,6 +11,9 @@ export function SlotCard({
   mediaIcon,
   mediaUrl,
   mediaAlt,
+  mediaFit,
+  mediaPosX,
+  mediaPosY,
   onOpen,
   headingLevel: Heading = "h3",
 }: {
@@ -21,6 +24,9 @@ export function SlotCard({
   mediaIcon?: LucideIcon;
   mediaUrl?: string;
   mediaAlt?: string;
+  mediaFit?: string | undefined;
+  mediaPosX?: number | undefined;
+  mediaPosY?: number | undefined;
   onOpen?: () => void;
   headingLevel?: "h3" | "h4";
 }) {
@@ -31,6 +37,9 @@ export function SlotCard({
           src={mediaUrl}
           alt={mediaAlt ?? title}
           label={mediaLabel}
+          fit={mediaFit}
+          posX={mediaPosX}
+          posY={mediaPosY}
           className="border-0 border-b"
         />
       ) : (
@@ -42,7 +51,7 @@ export function SlotCard({
       )}
       <div className="flex flex-1 flex-col p-5">
         {meta ? (
-          <p className="mb-1.5 font-mono text-[0.7rem] font-medium uppercase tracking-wider text-primary">
+          <p className="mb-1.5 font-mono text-xs font-medium uppercase tracking-wider text-primary">
             {meta}
           </p>
         ) : null}
@@ -54,7 +63,7 @@ export function SlotCard({
           <button
             type="button"
             onClick={onOpen}
-            className="mt-4 inline-flex items-center gap-1 self-start text-sm font-semibold text-primary underline-offset-4 hover:underline"
+            className="mt-4 inline-flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-primary underline-offset-4 hover:underline"
           >
             Lihat detail
             <span className="sr-only">: {title}</span>

@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { createFileRoute } from "@tanstack/react-router";
 
+import { imageDimensionsFromBuffer } from "@/lib/image-meta";
 import { hasRole, getSessionUser, jsonError, jsonOk, recordAudit } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { getEnv } from "@/server/env";
@@ -73,14 +74,20 @@ export const Route = createFileRoute("/api/media/upload")({
         const buf = Buffer.from(await file.arrayBuffer());
         const now = new Date().toISOString();
         let wroteFile = false;
+        // Read original dimensions; the master file is stored unchanged.
+        const dims = file.type.startsWith("image/")
+          ? imageDimensionsFromBuffer(buf, file.type)
+          : null;
+        const width = dims?.width ?? 0;
+        const height = dims?.height ?? 0;
 
         try {
           fs.writeFileSync(fullPath, buf, { flag: "wx" });
           wroteFile = true;
           const db = getDb();
           db.prepare(
-            `INSERT INTO media (id, label, kind, alt_text, approved, filename, mime_type, size_bytes, storage_path, uploaded_by, updated_at)
-             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO media (id, label, kind, alt_text, approved, filename, mime_type, size_bytes, width, height, storage_path, uploaded_by, updated_at)
+             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).run(
             id,
             label,
@@ -89,6 +96,8 @@ export const Route = createFileRoute("/api/media/upload")({
             file.name,
             file.type,
             file.size,
+            width,
+            height,
             storageName,
             user.id,
             now,
@@ -131,6 +140,8 @@ export const Route = createFileRoute("/api/media/upload")({
             filename: file.name,
             mimeType: file.type,
             sizeBytes: file.size,
+            width,
+            height,
             url: `/api/media/${id}/file`,
           },
           201,

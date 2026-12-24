@@ -55,7 +55,9 @@ export function SiteFooter() {
               {footerNote || "Pendaftaran selalu terbuka untuk siswa SMAN 3 Kotabumi."}
             </p>
             <div className="mt-4">
-              <JoinButton size="default">Gabung CCS</JoinButton>
+              <JoinButton size="default" className="min-h-11">
+                Gabung CCS
+              </JoinButton>
             </div>
           </div>
 
@@ -63,12 +65,12 @@ export function SiteFooter() {
             <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-gold">
               Tautan cepat
             </h2>
-            <ul className="mt-4 space-y-2.5">
+            <ul className="mt-2 space-y-0.5">
               {NAV.map((item) => (
                 <li key={item.to}>
                   <Link
                     to={item.to}
-                    className="text-sm text-ink-muted underline-offset-4 hover:text-ink-foreground hover:underline"
+                    className="inline-flex min-h-11 min-w-11 items-center text-sm text-ink-muted underline-offset-4 hover:text-ink-foreground hover:underline"
                   >
                     {docText(settings, NAV_KEYS[item.to] ?? "", item.label)}
                   </Link>
@@ -77,7 +79,7 @@ export function SiteFooter() {
               <li>
                 <Link
                   to="/recruitment"
-                  className="text-sm text-ink-muted underline-offset-4 hover:text-ink-foreground hover:underline"
+                  className="inline-flex min-h-11 min-w-11 items-center text-sm text-ink-muted underline-offset-4 hover:text-ink-foreground hover:underline"
                 >
                   Rekrutmen
                 </Link>
@@ -89,7 +91,7 @@ export function SiteFooter() {
             <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-gold">
               Media sosial
             </h2>
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-2 space-y-0.5">
               {socials.length === 0
                 ? ["Media sosial 1", "Media sosial 2", "Media sosial 3"].map((label) => (
                     <li key={label} className="flex items-center gap-2">
@@ -104,7 +106,7 @@ export function SiteFooter() {
                         href={s.url}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="text-sm text-ink-muted underline-offset-4 hover:text-ink-foreground hover:underline"
+                        className="inline-flex min-h-11 items-center text-sm text-ink-muted underline-offset-4 hover:text-ink-foreground hover:underline"
                       >
                         {s.label || s.url}
                       </a>
@@ -118,13 +120,13 @@ export function SiteFooter() {
               <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-gold">
                 Kontak
               </h2>
-              <ul className="mt-4 space-y-3">
+              <ul className="mt-2 space-y-0.5">
                 <li className="flex items-center gap-2">
                   <Mail className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
                   {email ? (
                     <a
                       href={`mailto:${email}`}
-                      className="text-sm text-ink-muted underline-offset-4 hover:text-ink-foreground hover:underline"
+                      className="inline-flex min-h-11 items-center text-sm text-ink-muted underline-offset-4 hover:text-ink-foreground hover:underline"
                     >
                       {email}
                     </a>

@@ -48,6 +48,11 @@ export const DIVISION_OPTIONS = [
   { value: "graphic-design", label: "Graphic Design" },
 ] as const;
 
+export const MEDIA_FIT_OPTIONS = [
+  { value: "cover", label: "Cover — penuhi area" },
+  { value: "contain", label: "Contain — tampilkan utuh" },
+] as const;
+
 export const COLLECTION_LABELS: Record<CollectionKey, string> = {
   applicants: "Rekrutmen",
   programs: "Program & Kegiatan",

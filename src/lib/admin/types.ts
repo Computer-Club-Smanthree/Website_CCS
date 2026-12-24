@@ -1,5 +1,7 @@
 import type { DivisionId } from "@/content/divisions";
+import type { MediaFit } from "@/lib/media-display";
 import type { FocusPreference } from "@/lib/recruitment";
+export type { MediaFit };
 
 /**
  * Shapes shared by the admin UI and the server API.
@@ -46,6 +48,10 @@ export interface ProgramRecord extends BaseRecord {
   divisions: DivisionId[];
   description: string;
   media: string;
+  /** How the linked media fills the activity card frame. */
+  mediaFit?: MediaFit;
+  mediaPosX?: number;
+  mediaPosY?: number;
   publish: PublishState;
 }
 
@@ -54,9 +60,15 @@ export interface CreationRecord extends BaseRecord {
   division: DivisionId;
   description: string;
   media: string;
+  mediaFit?: MediaFit;
+  mediaPosX?: number;
+  mediaPosY?: number;
   completed: boolean;
   completedAt: string;
+  /** Division Featured Project (one per division). */
   featured: boolean;
+  /** Global Proyek Utama (one active at a time), shown on the Karya page. */
+  mainProject?: boolean;
   publish: PublishState;
 }
 
@@ -69,6 +81,11 @@ export interface NewsRecord extends BaseRecord {
   publishedDate: string;
   author: string;
   coverMediaId: string;
+  mediaFit?: MediaFit;
+  mediaPosX?: number;
+  mediaPosY?: number;
+  /** Manual main news pick (one active at a time). */
+  isFeatured?: boolean;
   publish: PublishState;
 }
 
@@ -80,6 +97,9 @@ export interface GalleryRecord extends BaseRecord {
   altText: string;
   /** Media Library asset id. */
   mediaId: string;
+  mediaFit?: MediaFit;
+  mediaPosX?: number;
+  mediaPosY?: number;
   permissionConfirmed: boolean;
   publish: PublishState;
 }
@@ -121,6 +141,9 @@ export interface MediaRecord extends BaseRecord {
   filename?: string;
   mimeType?: string;
   sizeBytes?: number;
+  /** Original image pixel dimensions (0 when unknown, e.g. video). */
+  width?: number;
+  height?: number;
   url?: string;
 }
 

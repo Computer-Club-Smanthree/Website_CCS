@@ -4,7 +4,10 @@ import {
   creationProblem,
   featureCompanions,
   filterApplicants,
+  mainProjectCompanions,
   memberProblem,
+  newsMainCompanions,
+  newsProblem,
   overviewCounts,
   showcasePreview,
   structureNodeProblem,
@@ -13,6 +16,7 @@ import type {
   Applicant,
   CreationRecord,
   MemberRecord,
+  NewsRecord,
   StructureNodeRecord,
 } from "@/lib/admin/types";
 
@@ -75,6 +79,47 @@ describe("Featured Project selection", () => {
     ];
     const changes = featureCompanions(all, work("new", { featured: true }));
     expect(changes.map((w) => [w.id, w.featured])).toEqual([["old", false]]);
+  });
+});
+
+describe("Proyek Utama selection", () => {
+  it("requires a published work and releases the previous main project", () => {
+    expect(creationProblem(work("a", { mainProject: true, publish: "draft" }))).not.toBeNull();
+    expect(creationProblem(work("a", { mainProject: true }))).toBeNull();
+    const all = [
+      work("old", { mainProject: true }),
+      work("gd", { mainProject: true, division: "graphic-design" }),
+    ];
+    const changes = mainProjectCompanions(all, work("new", { mainProject: true }));
+    expect(changes.map((w) => [w.id, w.mainProject])).toEqual([
+      ["old", false],
+      ["gd", false],
+    ]);
+  });
+});
+
+describe("Main news selection", () => {
+  const news = (id: string, over: Partial<NewsRecord> = {}): NewsRecord => ({
+    id,
+    demo: true,
+    updatedAt: "",
+    title: id,
+    category: "",
+    summary: "",
+    body: "",
+    publishedDate: "2026-01-01",
+    author: "",
+    coverMediaId: "",
+    publish: "published",
+    ...over,
+  });
+
+  it("requires a published article and releases the previous main news", () => {
+    expect(newsProblem(news("a", { isFeatured: true, publish: "draft" }))).not.toBeNull();
+    expect(newsProblem(news("a", { isFeatured: true }))).toBeNull();
+    const all = [news("old", { isFeatured: true }), news("other")];
+    const changes = newsMainCompanions(all, news("new", { isFeatured: true }));
+    expect(changes.map((n) => [n.id, n.isFeatured])).toEqual([["old", false]]);
   });
 });
 

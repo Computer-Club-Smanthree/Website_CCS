@@ -4,11 +4,12 @@ import { DatabaseSync } from "node:sqlite";
 
 import { ACTIVITY_CATEGORIES } from "@/content/site";
 import { GALLERY_CATEGORIES, NEWS_CATEGORIES } from "@/content/placeholders";
+import { imageDimensionsFromBuffer } from "@/lib/image-meta";
 
 import { getEnv } from "./env";
 
 let dbInstance: DatabaseSync | null = null;
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 export function getDb(): DatabaseSync {
   if (dbInstance) return dbInstance;
@@ -81,6 +82,9 @@ function runMigrations(db: DatabaseSync) {
       divisions TEXT NOT NULL DEFAULT '[]',
       description TEXT NOT NULL DEFAULT '',
       media TEXT NOT NULL DEFAULT '',
+      media_fit TEXT NOT NULL DEFAULT 'cover',
+      media_pos_x INTEGER NOT NULL DEFAULT 50,
+      media_pos_y INTEGER NOT NULL DEFAULT 50,
       publish TEXT NOT NULL DEFAULT 'draft' CHECK (publish IN ('draft', 'published', 'archived')),
       updated_at TEXT NOT NULL,
       published_at TEXT,
@@ -93,9 +97,13 @@ function runMigrations(db: DatabaseSync) {
       division TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
       media TEXT NOT NULL DEFAULT '',
+      media_fit TEXT NOT NULL DEFAULT 'cover',
+      media_pos_x INTEGER NOT NULL DEFAULT 50,
+      media_pos_y INTEGER NOT NULL DEFAULT 50,
       completed INTEGER NOT NULL DEFAULT 0,
       completed_at TEXT NOT NULL DEFAULT '',
       featured INTEGER NOT NULL DEFAULT 0,
+      main_project INTEGER NOT NULL DEFAULT 0,
       publish TEXT NOT NULL DEFAULT 'draft' CHECK (publish IN ('draft', 'published', 'archived')),
       updated_at TEXT NOT NULL,
       published_at TEXT,
@@ -111,6 +119,10 @@ function runMigrations(db: DatabaseSync) {
       published_date TEXT NOT NULL DEFAULT '',
       author TEXT NOT NULL DEFAULT '',
       cover_media_id TEXT NOT NULL DEFAULT '',
+      media_fit TEXT NOT NULL DEFAULT 'cover',
+      media_pos_x INTEGER NOT NULL DEFAULT 50,
+      media_pos_y INTEGER NOT NULL DEFAULT 50,
+      is_featured INTEGER NOT NULL DEFAULT 0,
       publish TEXT NOT NULL DEFAULT 'draft' CHECK (publish IN ('draft', 'published', 'archived')),
       updated_at TEXT NOT NULL,
       published_at TEXT,
@@ -125,6 +137,9 @@ function runMigrations(db: DatabaseSync) {
       category TEXT NOT NULL DEFAULT '',
       alt_text TEXT NOT NULL DEFAULT '',
       media_id TEXT NOT NULL DEFAULT '',
+      media_fit TEXT NOT NULL DEFAULT 'cover',
+      media_pos_x INTEGER NOT NULL DEFAULT 50,
+      media_pos_y INTEGER NOT NULL DEFAULT 50,
       permission_confirmed INTEGER NOT NULL DEFAULT 0,
       publish TEXT NOT NULL DEFAULT 'draft' CHECK (publish IN ('draft', 'published', 'archived')),
       updated_at TEXT NOT NULL,
@@ -171,6 +186,8 @@ function runMigrations(db: DatabaseSync) {
       filename TEXT NOT NULL DEFAULT '',
       mime_type TEXT NOT NULL DEFAULT '',
       size_bytes INTEGER NOT NULL DEFAULT 0,
+      width INTEGER NOT NULL DEFAULT 0,
+      height INTEGER NOT NULL DEFAULT 0,
       storage_path TEXT NOT NULL DEFAULT '',
       uploaded_by TEXT,
       updated_at TEXT NOT NULL
@@ -221,10 +238,60 @@ function runMigrations(db: DatabaseSync) {
   ensureColumn(db, "applicants", "focus_preference", "TEXT");
   ensureColumn(db, "applicants", "phone", "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, "applicants", "consent_at", "TEXT NOT NULL DEFAULT ''");
+  // Per-content display settings (fit + focal position) and media dimensions.
+  ensureColumn(db, "media", "width", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "media", "height", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "programs", "media_fit", "TEXT NOT NULL DEFAULT 'cover'");
+  ensureColumn(db, "programs", "media_pos_x", "INTEGER NOT NULL DEFAULT 50");
+  ensureColumn(db, "programs", "media_pos_y", "INTEGER NOT NULL DEFAULT 50");
+  ensureColumn(db, "creations", "media_fit", "TEXT NOT NULL DEFAULT 'cover'");
+  ensureColumn(db, "creations", "media_pos_x", "INTEGER NOT NULL DEFAULT 50");
+  ensureColumn(db, "creations", "media_pos_y", "INTEGER NOT NULL DEFAULT 50");
+  ensureColumn(db, "creations", "main_project", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "news", "media_fit", "TEXT NOT NULL DEFAULT 'cover'");
+  ensureColumn(db, "news", "media_pos_x", "INTEGER NOT NULL DEFAULT 50");
+  ensureColumn(db, "news", "media_pos_y", "INTEGER NOT NULL DEFAULT 50");
+  ensureColumn(db, "news", "is_featured", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "gallery", "media_fit", "TEXT NOT NULL DEFAULT 'cover'");
+  ensureColumn(db, "gallery", "media_pos_x", "INTEGER NOT NULL DEFAULT 50");
+  ensureColumn(db, "gallery", "media_pos_y", "INTEGER NOT NULL DEFAULT 50");
 
+  backfillMediaDimensions(db);
   migrateCategoriesPrimaryKey(db);
   seedDefaultCategories(db);
   recordSchemaVersion(db);
+}
+
+/**
+ * Reads original pixel dimensions for media rows created before dimensions existed.
+ * The master file is only read, never modified; existing rows keep their data and defaults.
+ */
+function backfillMediaDimensions(db: DatabaseSync) {
+  const rows = db
+    .prepare(
+      `SELECT id, storage_path, mime_type FROM media
+       WHERE (width = 0 OR height = 0) AND storage_path != ''`,
+    )
+    .all() as { id: string; storage_path: string; mime_type: string }[];
+  if (rows.length === 0) return;
+  const { mediaDir } = getEnv();
+  for (const row of rows) {
+    if (!/^image\//i.test(row.mime_type || "")) continue;
+    try {
+      const fullPath = path.join(mediaDir, path.basename(row.storage_path));
+      if (!fs.existsSync(fullPath)) continue;
+      const dims = imageDimensionsFromBuffer(fs.readFileSync(fullPath), row.mime_type);
+      if (dims) {
+        db.prepare(`UPDATE media SET width = ?, height = ? WHERE id = ?`).run(
+          dims.width,
+          dims.height,
+          row.id,
+        );
+      }
+    } catch {
+      // Dimensions are optional metadata; a missing/unreadable file keeps 0.
+    }
+  }
 }
 
 /** Records the current idempotent schema level; safe to run on every startup. */

@@ -34,8 +34,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useCollection, useRemoveRecord, useSaveRecords } from "@/hooks/use-admin-data";
 import type { FilterParam } from "@/lib/admin/filters";
+import { MEDIA_FIT_OPTIONS } from "@/lib/admin/labels";
 import type { LooseFilters } from "@/lib/admin/route-helpers";
 import type { AdminCollections, CollectionKey } from "@/lib/admin/types";
+import {
+  aspectRatioLabel,
+  clampPercent,
+  mediaObjectStyle,
+  mediaQualityWarnings,
+  normalizeMediaFit,
+} from "@/lib/media-display";
+import { cn } from "@/lib/utils";
 
 import { EmptyBox, Notice, QueryState } from "./ui";
 
@@ -47,10 +56,14 @@ export interface Option {
 export interface FieldDef {
   key: string;
   label: string;
-  type: "text" | "textarea" | "select" | "multi" | "switch" | "date";
+  type: "text" | "textarea" | "select" | "multi" | "switch" | "date" | "media";
   options?: readonly Option[];
   required?: boolean;
   hint?: string;
+  /** Tailwind aspect-ratio class for the media preview frame (default aspect-video). */
+  previewAspect?: string;
+  /** Note under the media preview frame. */
+  previewHint?: string;
 }
 
 export interface FilterDef<T> {
@@ -84,14 +97,203 @@ const ALL = "__all";
 const NONE = "__none";
 const read = (record: object, key: string): unknown => (record as Record<string, unknown>)[key];
 
-function FieldInput({
+function MediaFieldInput({
   field,
   value,
-  onChange,
+  draft,
+  media,
+  onPatch,
 }: {
   field: FieldDef;
   value: unknown;
+  draft: object;
+  media: readonly AdminCollections["media"][];
+  onPatch: (patch: Record<string, unknown>) => void;
+}) {
+  const id = `field-${field.key}`;
+  const hintId = field.hint ? `${id}-hint` : undefined;
+  const text = typeof value === "string" ? value : "";
+  const trimmed = text.trim();
+  const asset = media.find((m) => m.id === trimmed);
+  const fit = normalizeMediaFit(read(draft, "mediaFit"));
+  const posX = clampPercent(read(draft, "mediaPosX"));
+  const posY = clampPercent(read(draft, "mediaPosY"));
+  const isVideo = asset?.kind === "video";
+  const warnings = asset ? mediaQualityWarnings(asset) : [];
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>
+        {field.label}
+        {field.required ? <span className="text-destructive"> *</span> : null}
+      </Label>
+      <Input
+        id={id}
+        value={text}
+        onChange={(e) => onPatch({ [field.key]: e.target.value })}
+        {...(hintId ? { "aria-describedby": hintId } : {})}
+      />
+      {field.hint ? (
+        <p id={hintId} className="text-xs text-muted-foreground">
+          {field.hint}
+        </p>
+      ) : null}
+      {trimmed === "" ? (
+        <p className="text-xs text-muted-foreground">
+          Belum ada aset terhubung. Area publik memakai placeholder.
+        </p>
+      ) : !asset ? (
+        <p
+          role="alert"
+          className="rounded-md bg-destructive/10 p-2 text-xs font-medium text-destructive"
+        >
+          ID tidak ditemukan di Pustaka Media.
+        </p>
+      ) : (
+        <div className="space-y-2 rounded-lg border border-border p-3">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="font-medium text-foreground">{asset.label}</span>
+            {asset.width && asset.height ? (
+              <span className="text-muted-foreground">
+                {asset.width}×{asset.height} px · {aspectRatioLabel(asset.width, asset.height)}
+              </span>
+            ) : null}
+            <span
+              className={cn(
+                "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase",
+                asset.approved
+                  ? "bg-primary/10 text-primary"
+                  : "bg-destructive/10 text-destructive",
+              )}
+            >
+              {asset.approved ? "Disetujui" : "Belum disetujui"}
+            </span>
+          </div>
+          <div
+            className={cn(
+              "relative w-full overflow-hidden rounded-lg border border-border bg-muted",
+              field.previewAspect ?? "aspect-video",
+            )}
+          >
+            {asset.url ? (
+              isVideo ? (
+                <video
+                  src={asset.url}
+                  controls
+                  muted
+                  preload="metadata"
+                  className="size-full object-contain"
+                />
+              ) : (
+                <img
+                  src={asset.url}
+                  alt={asset.altText || asset.label}
+                  className="size-full"
+                  style={mediaObjectStyle(fit, posX, posY)}
+                />
+              )
+            ) : (
+              <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
+                Tanpa berkas
+              </div>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {field.previewHint ?? "Pratinjau frame kartu publik (16:9)."}
+            {!asset.approved
+              ? " Aset belum disetujui, jadi tidak tampil di publik sampai disetujui dan konten diterbitkan."
+              : null}
+          </p>
+          {warnings.length > 0 ? (
+            <ul className="space-y-0.5 text-[11px] text-destructive">
+              {warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          ) : null}
+          {!isVideo && asset.url ? (
+            <div className="space-y-3 border-t border-border pt-2">
+              <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center">
+                <Label htmlFor={`${id}-fit`} className="text-xs">
+                  Tampilan dalam frame
+                </Label>
+                <Select
+                  value={fit}
+                  onValueChange={(v) => onPatch({ mediaFit: normalizeMediaFit(v) })}
+                >
+                  <SelectTrigger id={`${id}-fit`} className="h-8">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MEDIA_FIT_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="space-y-1 text-xs">
+                  <span>Posisi horizontal: {posX}%</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={posX}
+                    onChange={(e) => onPatch({ mediaPosX: Number(e.target.value) })}
+                    className="w-full accent-primary"
+                  />
+                </label>
+                <label className="space-y-1 text-xs">
+                  <span>Posisi vertikal: {posY}%</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={posY}
+                    onChange={(e) => onPatch({ mediaPosY: Number(e.target.value) })}
+                    className="w-full accent-primary"
+                  />
+                </label>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] text-muted-foreground">
+                  Posisi mengatur bagian gambar yang terlihat saat Cover.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onPatch({ mediaPosX: 50, mediaPosY: 50 })}
+                >
+                  Tengah
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FieldInput({
+  field,
+  value,
+  draft,
+  media,
+  onChange,
+  onPatch,
+}: {
+  field: FieldDef;
+  value: unknown;
+  draft: object;
+  media: readonly AdminCollections["media"][];
   onChange: (v: unknown) => void;
+  onPatch: (patch: Record<string, unknown>) => void;
 }) {
   const id = `field-${field.key}`;
   const hintId = field.hint ? `${id}-hint` : undefined;
@@ -102,6 +304,11 @@ function FieldInput({
   ) : null;
   const described = hintId ? { "aria-describedby": hintId } : {};
 
+  if (field.type === "media") {
+    return (
+      <MediaFieldInput field={field} value={value} draft={draft} media={media} onPatch={onPatch} />
+    );
+  }
   if (field.type === "switch") {
     return (
       <div className="space-y-1.5 rounded-lg border border-border p-3">
@@ -234,6 +441,9 @@ export function CollectionManager<K extends CollectionKey>({
 }: Props<K>) {
   type T = AdminCollections[K];
   const query = useCollection(collection);
+  const hasMediaField = fields.some((f) => f.type === "media");
+  const mediaQuery = useCollection("media", { enabled: hasMediaField });
+  const mediaAssets = mediaQuery.data ?? [];
   const save = useSaveRecords(collection);
   const remove = useRemoveRecord(collection);
   const [draft, setDraft] = useState<T | null>(null);
@@ -430,9 +640,15 @@ export function CollectionManager<K extends CollectionKey>({
                       key={f.key}
                       field={f}
                       value={read(draft, f.key)}
+                      draft={draft}
+                      media={mediaAssets}
                       onChange={(v) => {
                         setError(null);
                         setDraft({ ...draft, [f.key]: v } as T);
+                      }}
+                      onPatch={(patch) => {
+                        setError(null);
+                        setDraft({ ...draft, ...patch } as T);
                       }}
                     />
                   ))}

@@ -17,7 +17,21 @@ export function creationProblem(draft: CreationRecord): string | null {
   if (draft.featured && !draft.completed) {
     return "Hanya karya yang sudah selesai yang bisa dijadikan Featured Project.";
   }
+  if (draft.mainProject && draft.publish !== "published") {
+    return "Proyek Utama harus berstatus Diterbitkan.";
+  }
   return null;
+}
+
+/** One global Proyek Utama: selecting a work releases the previous pick. */
+export function mainProjectCompanions(
+  all: readonly CreationRecord[],
+  draft: CreationRecord,
+): CreationRecord[] {
+  if (!draft.mainProject) return [];
+  return all
+    .filter((w) => w.id !== draft.id && w.mainProject)
+    .map((w) => ({ ...w, mainProject: false }));
 }
 
 /** One Featured Project per division: featuring a work un-features the previous pick of that division. */
@@ -49,6 +63,22 @@ export function showcasePreview(records: readonly CreationRecord[], division: Di
       completedAt: r.completedAt || null,
     }));
   return selectShowcase(items, division);
+}
+
+/** Manual main news must be published; it is independent from the publication date order. */
+export function newsProblem(draft: NewsRecord): string | null {
+  if (draft.isFeatured && draft.publish !== "published") {
+    return "Hanya berita yang sudah diterbitkan yang dapat dijadikan berita utama.";
+  }
+  return null;
+}
+
+/** One main news: selecting another article releases the previous pick. */
+export function newsMainCompanions(all: readonly NewsRecord[], draft: NewsRecord): NewsRecord[] {
+  if (!draft.isFeatured) return [];
+  return all
+    .filter((n) => n.id !== draft.id && n.isFeatured)
+    .map((n) => ({ ...n, isFeatured: false }));
 }
 
 /** Structure nodes stay unpublished unless publication permission is explicitly confirmed. */

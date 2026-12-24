@@ -220,6 +220,9 @@ function Index() {
                   src={mediaUrl(featured.media)}
                   alt={featured.title}
                   label={featured.title}
+                  fit={featured.mediaFit}
+                  posX={featured.mediaPosX}
+                  posY={featured.mediaPosY}
                   className="aspect-video border-0 border-b"
                 />
                 <div className="p-6 sm:p-8">
@@ -244,6 +247,9 @@ function Index() {
                       src={mediaUrl(w.media)}
                       alt={w.title}
                       label={w.title}
+                      fit={w.mediaFit}
+                      posX={w.mediaPosX}
+                      posY={w.mediaPosY}
                       className="aspect-square w-24 shrink-0 rounded-xl sm:w-full lg:w-24"
                     />
                     <div className="min-w-0">
